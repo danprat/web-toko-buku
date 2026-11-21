@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wireframe — B3 Detail Proyek Penulis</title>
+    <link rel="stylesheet" href="assets/wireframe.css" />
+  </head>
+  <body>
+    <header class="wf-header">
+      <h1>B3. Detail Proyek — Timeline & Approval</h1>
+      <span class="tag">login / penulis</span>
+    </header>
+    <p class="wf-sub">
+      Halaman terpenting dashboard penulis: melihat progres, mengunduh hasil tahap, approve / ajukan
+      revisi, membaca thread.
+    </p>
+
+    <div class="wf-frame">
+      <div class="layout">
+        <div class="side">
+          <div class="box" style="padding: 6px">
+            <div class="it">🏠 Ringkasan</div>
+            <div class="it on">📄 Proyek Saya</div>
+            <div class="it">＋ Ajukan Terbit</div>
+            <div class="it">💰 Royalti</div>
+            <div class="it">👤 Profil & Rekening</div>
+          </div>
+        </div>
+
+        <div class="main col">
+          <div class="box solid">
+            <span class="ann">1</span>
+            <div class="row" style="align-items: center; justify-content: space-between">
+              <div>
+                <b style="font-size: 16px">"Fiksi Fajar"</b> · PRJ-2026-014 · Paket Standard
+              </div>
+              <span class="badge warn">Editing — menunggu persetujuan Anda</span>
+            </div>
+          </div>
+
+          <div class="box">
+            <span class="ann">2</span>
+            <div class="steps">
+              <div class="step done">
+                Pembayaran<br /><span style="font-size: 10px">12 Nov</span>
+              </div>
+              <div class="step done">
+                Kurasi<br /><span style="font-size: 10px">Diterima 13 Nov</span>
+              </div>
+              <div class="step now">Editing<br /><span style="font-size: 10px">round 2</span></div>
+              <div class="step">Layout & Cover</div>
+              <div class="step">Proof Cetak</div>
+              <div class="step">ISBN</div>
+              <div class="step">Terbit</div>
+            </div>
+            <div style="font-size: 11.5px; color: var(--ink2); margin-top: 8px">
+              Estimasi tahap berikutnya: layout dimulai maks. 25 Nov (SLA editing +5 hari/round)
+            </div>
+          </div>
+
+          <h2 class="sec">Tahap Aktif: Editing — Hasil untuk Anda Tinjau</h2>
+          <div class="box solid">
+            <span class="ann">3</span>
+            <div class="row" style="align-items: center">
+              <div class="box center" style="width: 56px; height: 56px">📄</div>
+              <div style="flex: 1">
+                <b>Naskah hasil editing — round 2</b>
+                <div style="font-size: 12px; color: var(--ink2)">
+                  fiction_fajar_edit_r2.docx · 1,2 MB · diupload 20 Nov
+                </div>
+              </div>
+              <span class="btn small">⬇ Unduh</span>
+            </div>
+            <div class="mt8" style="font-size: 13px">
+              <b>Catatan admin:</b> "Bab 3 dirapikan alurnya; istilah konsisten. Silakan cek bagian
+              yang ditandai kuning."
+            </div>
+            <div class="row mt16">
+              <span class="btn primary" style="padding: 10px 22px">✔ Setuju — Lanjut Layout</span>
+              <span class="btn" style="padding: 10px 22px">✎ Ajukan Revisi</span>
+            </div>
+            <div style="font-size: 11px; color: var(--ink2); margin-top: 6px">
+              Setelah setuju: naskah terkunci — perubahan berikutnya berbiaya (add-on).
+            </div>
+          </div>
+
+          <h2 class="sec">Diskusi Revisi (round 2)</h2>
+          <div class="box solid">
+            <span class="ann">4</span>
+            <div class="mt8" style="font-size: 12.5px">
+              <span class="badge muted">Penulis · 19 Nov 10:02</span><br />"Bab 3: permintaan saya
+              masih kurang kalem di dialog babak akhir. Tolong diperhalus. (file penandaan.pdf)"
+            </div>
+            <div
+              class="mt8"
+              style="
+                font-size: 12.5px;
+                background: var(--accent-soft);
+                border-radius: 8px;
+                padding: 8px;
+              "
+            >
+              <span class="badge info">Admin · 20 Nov 14:30</span><br />"Sudah direvisi — hasil r2
+              terlampir di atas. Coba dicek lagi ya."
+            </div>
+            <div class="row mt16">
+              <div class="box center" style="flex: 1; height: 56px">Tulis komentar…</div>
+              <span class="btn" style="align-self: flex-end">📎 file</span>
+              <span class="btn primary" style="align-self: flex-end">Kirim</span>
+            </div>
+          </div>
+
+          <h2 class="sec">Riwayat Tahap</h2>
+          <div class="box center" style="height: 56px">
+            <span class="ann" style="left: auto; right: -10px">5</span>accordion read-only:
+            Pembayaran ✓ · Kurasi ✓ · Editing round 1 (hasil + thread)
+          </div>
+        </div>
+      </div>
+
+      <div class="foot">
+        <span
+          >Varian status: menunggu verifikasi → panel transfer + upload bukti · ditolak kurasi →
+          banner danger + alasan + status refund</span
+        ><span>B3 / 2 penulis</span>
+      </div>
+    </div>
+
+    <div class="wf-note">
+      <b>Anotasi:</b> <b>①②</b> Header + timeline menjawab "sedang di mana" dalam 3 detik.
+      <b>③</b> Dua aksi besar; konfirmasi modal menjelaskan konsekuensi terkunci sebelum approve.
+      Revisi unlimited di dalam tahap aktif. <b>④</b> Thread dua arah dengan lampiran — bukti
+      komunikasi tersimpan sistem. <b>⑤</b> Riwayat tahap tertutup tetap dapat diunduh (read-only).
+    </div>
+  </body>
+</html>

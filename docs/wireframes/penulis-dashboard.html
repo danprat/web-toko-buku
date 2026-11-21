@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wireframe — B1 Dashboard Penulis</title>
+    <link rel="stylesheet" href="assets/wireframe.css" />
+  </head>
+  <body>
+    <header class="wf-header">
+      <h1>B1. Dashboard Penulis — Ringkasan</h1>
+      <span class="tag">login / penulis</span>
+    </header>
+    <p class="wf-sub">
+      Menjawab 3 pertanyaan penulis setiap buka: "proyek saya sedang apa?", "royalti saya berapa?",
+      "eksemplar saya kapan sampai?". Mobile: tab horizontal menggantikan sidebar.
+    </p>
+
+    <div class="wf-frame">
+      <div class="layout">
+        <div class="side">
+          <div class="box" style="padding: 6px">
+            <div class="it on">🏠 Ringkasan</div>
+            <div class="it">📄 Proyek Saya <span class="badge info">2</span></div>
+            <div class="it">＋ Ajukan Terbit</div>
+            <div class="it">💰 Royalti</div>
+            <div class="it">👤 Profil & Rekening</div>
+            <div class="it">🔔 Notifikasi <span class="badge warn">1</span></div>
+          </div>
+        </div>
+
+        <div class="main col">
+          <div class="grid g3">
+            <div class="box solid">
+              <span class="ann">1</span>
+              <div class="lbl">Proyek Aktif</div>
+              <div style="font-weight: 700; font-size: 15px; margin-top: 6px">"Fiksi Fajar"</div>
+              <div style="font-size: 12px; color: var(--ink2)">Tahap: Editing — round revisi 2</div>
+              <div class="badge warn mt8">Butuh Anda: tinjau naskah</div>
+              <div class="mt8"><span class="btn small primary">Tinjau sekarang →</span></div>
+            </div>
+            <div class="box solid">
+              <span class="ann">2</span>
+              <div class="lbl">Saldo Royalti</div>
+              <div style="font-size: 22px; font-weight: 700; margin-top: 6px">Rp57.000</div>
+              <div style="font-size: 11.5px; color: var(--ink2)">Ambang payout Rp100.000</div>
+              <div class="box mt8" style="height: 8px; padding: 0">
+                <div
+                  style="width: 57%; height: 100%; background: var(--accent); border-radius: 4px"
+                ></div>
+              </div>
+            </div>
+            <div class="box solid">
+              <span class="ann">3</span>
+              <div class="lbl">Eksemplar Saya (5)</div>
+              <div style="font-size: 12px; margin-top: 6px">
+                "Fiksi Fajar" — <span class="badge info">Dikirim</span>
+              </div>
+              <div style="font-size: 12px; color: var(--ink2)">Resi JNE 0123… · link tracking</div>
+            </div>
+          </div>
+
+          <h2 class="sec">Semua Proyek</h2>
+          <table class="wf">
+            <tr>
+              <th>Kode</th>
+              <th>Judul</th>
+              <th>Paket</th>
+              <th>Status</th>
+              <th>Estimasi tahap berikutnya</th>
+              <th></th>
+            </tr>
+            <tr>
+              <td>PRJ-2026-014</td>
+              <td><b>Fiksi Fajar</b></td>
+              <td>Standard</td>
+              <td><span class="badge warn">Editing — menunggu approval Anda</span></td>
+              <td>Layout mulai 25 Nov</td>
+              <td><span class="btn small primary">Tinjau</span></td>
+            </tr>
+            <tr>
+              <td>PRJ-2026-009</td>
+              <td>Puisi Senja</td>
+              <td>Basic</td>
+              <td><span class="badge ok">Terbit</span></td>
+              <td>—</td>
+              <td><span class="btn small">Lihat di toko</span></td>
+            </tr>
+          </table>
+
+          <div class="box center mt16" style="height: 64px">
+            <span class="ann">4</span>Empty state (penulis baru): onboarding 3 langkah — "1. Pilih
+            paket → 2. Submit draft → 3. Approve produksi"
+          </div>
+
+          <div class="mt16">
+            <span class="btn primary">＋ Ajukan Terbit — buku berikutnya</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="foot">
+        <span>Notifikasi in-app: hasil tahap siap ditinjau · royalti dibayar · buku terbit</span
+        ><span>B1 / 2 penulis</span>
+      </div>
+    </div>
+
+    <div class="wf-note">
+      <b>Anotasi:</b> <b>①</b> Kartu proyek aktif = CTA kontekstual terbesar di layar — penulis
+      tidak perlu mencari apa yang harus dilakukan. <b>②</b> Progress bar ambang payout membuat
+      "kapan uang cair" terjawab tanpa buka halaman royalti. <b>③</b> Eksemplar paket = pesanan
+      internal, resi muncul di sini. <b>④</b> Onboarding penulis pertama kali 3 langkah, satu layar.
+    </div>
+  </body>
+</html>

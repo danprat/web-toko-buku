@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wireframe — C3 Admin Proyek Produksi</title>
+    <link rel="stylesheet" href="assets/wireframe.css" />
+  </head>
+  <body>
+    <header class="wf-header">
+      <h1>C3. Admin — Detail Proyek (Kurasi & Produksi)</h1>
+      <span class="tag">login / admin</span>
+    </header>
+    <p class="wf-sub">
+      Cerminan halaman penulis (B3) dari sisi admin: upload hasil, minta approval, balas revisi, dan
+      panel kurasi khusus.
+    </p>
+
+    <div class="wf-frame">
+      <div class="layout">
+        <div class="side">
+          <div class="box" style="padding: 6px">
+            <div class="it">🏠 Dashboard</div>
+            <div class="it on">✎ Proyek <span class="badge warn">2</span></div>
+            <div class="it">📚 ISBN</div>
+            <div class="it">🏪 Toko</div>
+          </div>
+        </div>
+
+        <div class="main col">
+          <div class="box solid">
+            <span class="ann">1</span>
+            <div class="row" style="justify-content: space-between; align-items: center">
+              <div>
+                <b style="font-size: 15px">"Fiksi Fajar"</b> · PRJ-2026-014 · R. Santoso · Paket
+                Standard + HAKI
+              </div>
+              <span class="badge info">Editing — mengerjakan round 2</span>
+            </div>
+          </div>
+
+          <div class="box">
+            <span class="ann">2</span>
+            <div class="steps">
+              <div class="step done">
+                Pembayaran<br /><span style="font-size: 10px">lunas</span>
+              </div>
+              <div class="step done">Kurasi<br /><span style="font-size: 10px">diterima</span></div>
+              <div class="step now">Editing</div>
+              <div class="step">Layout & Cover</div>
+              <div class="step">Proof Cetak</div>
+              <div class="step">ISBN</div>
+              <div class="step">Terbit</div>
+            </div>
+          </div>
+
+          <h2 class="sec">Pekerjakan Tahap Aktif — Editing</h2>
+          <div class="box solid">
+            <span class="ann">3</span>
+            <div class="row">
+              <div style="flex: 1">
+                <div class="lbl">Upload hasil tahap (round 2)</div>
+                <div class="box center mt8" style="height: 64px">
+                  📥 tarik file: fiction_fajar_edit_r2.docx
+                </div>
+                <div class="box center mt8" style="height: 64px">
+                  Catatan ke penulis… ("Bab 3 dirapikan…")
+                </div>
+                <div class="row mt16">
+                  <span class="btn primary" style="padding: 10px 22px"
+                    >↑ Upload & Minta Approval Penulis</span
+                  >
+                  <span style="font-size: 11.5px; color: var(--ink2); align-self: center"
+                    >Status tahap → menunggu_approval; penulis dapat notifikasi</span
+                  >
+                </div>
+              </div>
+              <div style="flex: 0 0 230px">
+                <div class="lbl">File proyek</div>
+                <div class="mt8" style="font-size: 12px">
+                  📄 draft awal (12 Nov) · ⬇<br />📄 r1 hasil (16 Nov) · ⬇<br />📎 penandaan penulis
+                  r2 (19 Nov) · ⬇
+                </div>
+                <div class="lbl mt16">Data penulis</div>
+                <div style="font-size: 12px; color: var(--ink2); margin-top: 6px">
+                  NIK ✓ · alamat ✓ · rekening ✓ terverifikasi
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <h2 class="sec">Thread Revisi (2 round)</h2>
+          <div class="box solid">
+            <span class="ann">4</span>
+            <div style="font-size: 12.5px">
+              <span class="badge info">Penulis · 19 Nov 10:02</span><br />"Dialog babak akhir bab 3
+              mohon diperhalus. (penandaan.pdf)"
+            </div>
+            <div
+              style="
+                font-size: 12.5px;
+                margin-top: 8px;
+                background: var(--accent-soft);
+                border-radius: 8px;
+                padding: 8px;
+              "
+            >
+              <span class="badge muted">Admin · 20 Nov 14:30</span><br />"Sudah — hasil r2 di atas,
+              silakan minta penulis tinjau."
+            </div>
+            <div class="row mt16">
+              <div class="box center" style="flex: 1; height: 52px">Balas…</div>
+              <span class="btn primary" style="align-self: flex-end">Kirim</span>
+            </div>
+          </div>
+
+          <h2 class="sec">— Varian: status Kurasi —</h2>
+          <div class="box" style="border-color: var(--warn)">
+            <span class="ann">5</span>
+            <div class="lbl">Checklist Kelayakan</div>
+            <div class="mt8" style="font-size: 13px">
+              ☑ naskah lengkap (bukan kerangka) · ☑ cek plagiarisme (2%, aman) · ☑ sesuai kriteria
+              penerbit · ☐ data kontrak penulis
+            </div>
+            <div class="row mt16">
+              <span class="btn primary" style="padding: 10px 22px">✔ Terima — mulai editing</span>
+              <span class="btn" style="padding: 10px 22px; color: var(--bad)"
+                >✕ Tolak + Refund 100%</span
+              >
+              <span style="font-size: 11.5px; color: var(--ink2); align-self: center"
+                >Tolak: alasan wajib + nominal refund + konfirmasi modal</span
+              >
+            </div>
+          </div>
+
+          <div class="foot">
+            <span
+              >Setelah approval 3 → tahap ISBN (halaman ISBN) → Siap Terbit = form listing toko +
+              set royalti</span
+            ><span>C3 / 4 admin</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="wf-note" style="max-width: none">
+        <b>Anotasi:</b> <b>①②</b> Header + stepper identik dengan penulis — dua sisi melihat "tahap
+        yang sama". <b>③</b> Upload hasil → minta approval dalam satu aksi; semua versi file
+        tersimpan di sidetab. <b>④</b> Thread sama dilihat dua sisi (audit). <b>⑤</b> Panel kurasi
+        hanya muncul di status <code>kurasi</code>: checklist + dua aksi; tolak = modal refund
+        (alasan, nominal, bukti transfer).
+      </div>
+    </div>
+  </body>
+</html>

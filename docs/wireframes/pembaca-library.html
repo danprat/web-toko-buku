@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wireframe — A6 Library Digital</title>
+    <link rel="stylesheet" href="assets/wireframe.css" />
+  </head>
+  <body>
+    <header class="wf-header">
+      <h1>A6. Library Digital Pembaca</h1>
+      <span class="tag pub">login / pembaca</span>
+    </header>
+    <p class="wf-sub">
+      Buku digital yang dimiliki akun. Download = file ber-watermark nama+email. Kuota unduh default
+      3×.
+    </p>
+
+    <div class="wf-frame">
+      <div class="nav">
+        <span class="logo">◈ Penerbit</span><a href="#">Katalog</a><a href="#">Jasa Penerbitan</a>
+        <div class="search">🔍 …</div>
+        <span class="spacer"></span><span>🛒</span><span>👤 Dina ▾</span>
+      </div>
+
+      <div class="layout">
+        <div class="side">
+          <div class="box" style="padding: 6px">
+            <div class="it">📦 Pesanan Saya</div>
+            <div class="it on">📚 Library Digital</div>
+            <div class="it">⚙ Profil</div>
+            <div class="it">⎋ Keluar</div>
+          </div>
+        </div>
+
+        <div class="main">
+          <h2 class="sec" style="margin-top: 0">
+            Buku Digital Saya <span class="badge muted">3 judul</span>
+          </h2>
+          <div class="grid g3" style="position: relative">
+            <span class="ann">1</span>
+            <div class="prod">
+              <div class="cov" style="height: 150px">cover</div>
+              <div class="inf">
+                <div class="ttl">Judul Buku A</div>
+                <div class="sub">
+                  <span class="badge info">PDF</span> <span class="badge info">EPUB</span>
+                </div>
+                <div class="mt8">
+                  <span class="btn small primary">⬇ Unduh PDF</span>
+                  <span class="btn small">EPUB</span>
+                </div>
+                <div class="mt8" style="font-size: 11.5px; color: var(--ink2)">
+                  Kuota: <b>2×</b> lagi
+                </div>
+              </div>
+            </div>
+            <div class="prod">
+              <div class="cov" style="height: 150px">cover</div>
+              <div class="inf">
+                <div class="ttl">Judul Buku B</div>
+                <div class="sub"><span class="badge info">PDF</span></div>
+                <div class="mt8"><span class="btn small primary">⬇ Unduh PDF</span></div>
+                <div class="mt8" style="font-size: 11.5px; color: var(--ink2)">
+                  Kuota: <b>1×</b> lagi
+                </div>
+              </div>
+            </div>
+            <div class="prod">
+              <div class="cov" style="height: 150px">cover</div>
+              <div class="inf">
+                <div class="ttl">Judul Buku C</div>
+                <div class="sub"><span class="badge info">EPUB</span></div>
+                <div class="mt8"><span class="btn small">Kuota habis — Minta reset</span></div>
+                <div class="mt8" style="font-size: 11.5px; color: var(--warn)">
+                  Permintaan reset: menunggu admin
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="box center mt16" style="height: 70px">
+            <span class="ann">2</span>Empty state: "Buku digital yang Anda beli akan muncul di sini"
+            + CTA ke Katalog
+          </div>
+        </div>
+      </div>
+
+      <h2 class="sec">Modal Unduh</h2>
+      <div class="box solid" style="max-width: 420px; margin: 0 auto">
+        <span class="ann">3</span>
+        <b>Unduh "Judul Buku A" — PDF</b>
+        <div class="mt8" style="font-size: 12.5px; color: var(--ink2)">
+          File ini berisi <b>watermark identitas Anda (Nama — email)</b> pada tiap halaman. Jangan
+          sebarkan — melanggar hak cipta. Sisa kuota setelah unduh: 1×.
+        </div>
+        <div class="row mt16" style="justify-content: flex-end">
+          <span class="btn">Batal</span><span class="btn primary">Ya, Unduh</span>
+        </div>
+      </div>
+
+      <div class="foot">
+        <span>Riwayat unduh per lisensi tercatat (waktu, format)</span
+        ><span>A6 / 6 storefront</span>
+      </div>
+    </div>
+
+    <div class="wf-note">
+      <b>Anotasi:</b> <b>①</b> Kartu lisensi: format badge, tombol unduh, sisa kuota selalu
+      terlihat. <b>②</b> Empty state mengarah ke katalog, bukan kosong. <b>③</b> Modal unduh
+      menjelaskan watermark + konsekuensi kuota sebelum file keluar — mengurangi Komplain &
+      penyalahgunaan. Reset kuota masuk antrean admin.
+    </div>
+  </body>
+</html>

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wireframe — A3 Detail Buku</title>
+    <link rel="stylesheet" href="assets/wireframe.css" />
+  </head>
+  <body>
+    <header class="wf-header">
+      <h1>A3. Detail Buku — Pilih Format</h1>
+      <span class="tag pub">publik / pembaca</span>
+    </header>
+    <p class="wf-sub">
+      Satu buku, beberapa format. Radio-card format menentukan harga & perlakuan checkout (fisik →
+      ongkir; digital → lisensi).
+    </p>
+
+    <div class="wf-frame">
+      <div class="nav">
+        <span class="logo">◈ Penerbit</span><a href="#">Katalog</a><a href="#">Jasa Penerbitan</a>
+        <div class="search">🔍 …</div>
+        <span class="spacer"></span><span>🛒 2</span><span>👤</span>
+      </div>
+
+      <div class="row">
+        <div style="flex: 0 0 240px">
+          <div class="box center" style="height: 300px"><span class="ann">1</span>cover 2:3</div>
+          <div class="row mt8">
+            <div class="box center" style="flex: 1; height: 46px">thumb</div>
+            <div class="box center" style="flex: 1; height: 46px">thumb</div>
+            <div class="box center" style="flex: 1; height: 46px">thumb</div>
+          </div>
+        </div>
+
+        <div style="flex: 1">
+          <div style="font-size: 22px; font-weight: 700">Judul Buku A</div>
+          <div style="color: var(--ink2)">
+            oleh <b>Nama Penulis</b> · <span class="badge muted">Fiksi</span>
+          </div>
+          <div class="row mt8" style="gap: 16px; color: var(--ink2); font-size: 12px">
+            <span>ISBN cetak: 978-…</span><span>ISBN digital: 978-…</span><span>214 halaman</span>
+          </div>
+          <div class="mt8">
+            Sinopsis singkat 2–3 baris… <a href="#" style="color: var(--accent)">selengkapnya</a>
+          </div>
+
+          <h2 class="sec">Pilih Format</h2>
+          <div class="grid g3" style="position: relative">
+            <span class="ann">2</span>
+            <div class="box solid" style="border-color: var(--accent)">
+              <div><b>📖 Cetak</b> <span class="badge warn">POD</span></div>
+              <div style="font-size: 18px; font-weight: 700">Rp90.000</div>
+              <div style="font-size: 11.5px; color: var(--ink2)">
+                Estimasi kirim 7–10 hari kerja<br />dicetak setelah pesanan dibayar
+              </div>
+            </div>
+            <div class="box solid">
+              <div><b>📄 PDF</b></div>
+              <div style="font-size: 18px; font-weight: 700">Rp50.000</div>
+              <div style="font-size: 11.5px; color: var(--ink2)">
+                Watermark nama & email<br />Kuota unduh 3×
+              </div>
+            </div>
+            <div class="box solid">
+              <div><b>📱 EPUB</b></div>
+              <div style="font-size: 18px; font-weight: 700">Rp50.000</div>
+              <div style="font-size: 11.5px; color: var(--ink2)">
+                Watermark nama & email<br />Kuota unduh 3×
+              </div>
+            </div>
+          </div>
+
+          <div class="row mt16" style="align-items: center">
+            <span class="btn" style="padding: 10px 22px">− 1 ＋</span>
+            <span class="btn primary" style="padding: 12px 28px">Tambah ke Keranjang</span>
+            <span style="color: var(--ink2); font-size: 12px"
+              >Total sementara: <b>Rp90.000</b></span
+            >
+          </div>
+        </div>
+      </div>
+
+      <h2 class="sec">
+        Deskripsi lengkap · Detail cetak (dimensi, kertas) · Cara kerja buku digital
+      </h2>
+      <div class="box center" style="height: 60px">
+        <span class="ann" style="left: auto; right: -10px">3</span>tab konten / accordion
+      </div>
+
+      <div class="foot">
+        <span>Breadcrumb: Katalog / Fiksi / Judul Buku A</span><span>A3 / 6 storefront</span>
+      </div>
+    </div>
+
+    <div class="wf-note">
+      <b>Anotasi:</b> <b>①</b> Cover besar + thumbnail (opsional: contoh isi). <b>②</b> Radio-card
+      format — salah satu selalu terpilih; harga POD ditampilkan transparan beserta estimasi jujur.
+      Stok cetak tidak ada (POD) — UI tidak menampilkan "stok habis", hanya estimasi waktu.
+      <b>③</b> Bagian bawah menjelaskan watermark digital (nama+email) sebelum beli — kurangi
+      komplain.
+    </div>
+  </body>
+</html>

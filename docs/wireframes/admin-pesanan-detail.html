@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wireframe — C6 Admin Detail Pesanan</title>
+    <link rel="stylesheet" href="assets/wireframe.css" />
+  </head>
+  <body>
+    <header class="wf-header">
+      <h1>C6. Admin — Pesanan & POD</h1>
+      <span class="tag">login / admin</span>
+    </header>
+    <p class="wf-sub">
+      Antrean order + panel aksi sesuai status: mulai cetak → cetak selesai → buat shipment (resi
+      API) → selesai. Komplain: kirim ulang / refund.
+    </p>
+
+    <div class="wf-frame">
+      <div class="layout">
+        <div class="side">
+          <div class="box" style="padding: 6px">
+            <div class="it">🏠 Dashboard</div>
+            <div class="it">✅ Verifikasi</div>
+            <div class="it">📦 Pesanan <span class="badge info">3</span></div>
+            <div class="it">🏪 Toko</div>
+            <div class="it">💰 Keuangan</div>
+          </div>
+        </div>
+
+        <div class="main col">
+          <div class="row" style="gap: 8px; align-items: center">
+            <span class="badge muted">Semua</span><span class="badge warn">Perlu cetak (3)</span
+            ><span class="badge info">Dikirim (2)</span><span class="badge muted">Selesai</span>
+            <span class="spacer"></span>
+            <div class="search" style="flex: 0 0 180px">🔍 kode / pembeli…</div>
+          </div>
+
+          <table class="wf mt16">
+            <tr>
+              <th>Kode</th>
+              <th>Tanggal</th>
+              <th>Pembeli</th>
+              <th>Item</th>
+              <th>Total</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+            <tr>
+              <td>ORD-…-004</td>
+              <td>21 Nov</td>
+              <td>Dina</td>
+              <td>1 cetak · 2 PDF</td>
+              <td>Rp209.000</td>
+              <td><span class="badge warn">Dibayar — perlu cetak</span></td>
+              <td><span class="btn small primary">Buka</span></td>
+            </tr>
+            <tr>
+              <td>ORD-…-002</td>
+              <td>19 Nov</td>
+              <td>Bagus</td>
+              <td>1 cetak</td>
+              <td>Rp90.000</td>
+              <td><span class="badge info">Diproses cetak</span></td>
+              <td><span class="btn small">Buka</span></td>
+            </tr>
+            <tr>
+              <td>ORD-…-001</td>
+              <td>18 Nov</td>
+              <td>Sari</td>
+              <td>1 EPUB</td>
+              <td>Rp50.000</td>
+              <td><span class="badge ok">Selesai</span></td>
+              <td><span class="btn small">Buka</span></td>
+            </tr>
+          </table>
+
+          <h2 class="sec">Detail ORD-20261121-004</h2>
+          <div class="box solid">
+            <span class="ann">1</span>
+            <div class="row">
+              <div style="flex: 1">
+                <div class="lbl">Item</div>
+                <table class="wf mt8">
+                  <tr>
+                    <th>Item</th>
+                    <th>Jenis</th>
+                    <th>Harga</th>
+                    <th>Status</th>
+                  </tr>
+                  <tr>
+                    <td>Judul Buku A — Cetak ×1</td>
+                    <td><span class="badge muted">fisik</span></td>
+                    <td>Rp90.000</td>
+                    <td>antrian cetak</td>
+                  </tr>
+                  <tr>
+                    <td>Judul Buku B — PDF ×2</td>
+                    <td><span class="badge muted">digital</span></td>
+                    <td>Rp100.000</td>
+                    <td>lisensi aktif ✓ ×2</td>
+                  </tr>
+                  <tr>
+                    <td>Ongkir JNE REG</td>
+                    <td>—</td>
+                    <td>Rp19.000</td>
+                    <td>est 2–3 hari</td>
+                  </tr>
+                </table>
+                <div class="lbl mt16">Aksi sesuai status</div>
+                <div class="row mt8">
+                  <span class="btn primary">🖨 Mulai cetak</span>
+                  <span class="btn">🖨 Cetak selesai → dikemas</span>
+                  <span class="btn">🚚 Buat Shipment (resi API)</span>
+                </div>
+              </div>
+              <div style="flex: 0 0 260px">
+                <div class="lbl">Pembeli & Alamat</div>
+                <div class="mt8" style="font-size: 12.5px">
+                  Dina K. · 0812-…<br />Jl. Melati No. 12, Sukajadi<br />Bandung 40162
+                  <span class="btn small">copy</span>
+                </div>
+                <div class="lbl mt16">Pembayaran</div>
+                <div style="font-size: 12.5px; color: var(--ink2); margin-top: 4px">
+                  Terverifikasi 21 Nov 09:55<br />BCA · bukti ✓ · admin: admin
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <h2 class="sec">Modal: Buat Shipment</h2>
+          <div class="box solid" style="max-width: 440px; margin: 0 auto">
+            <span class="ann">2</span>
+            <b>ORD-…-004 — 1 paket (950 gr)</b>
+            <div class="mt8" style="font-size: 12.5px">
+              Kurir pilihan pembeli: JNE REG (Rp19.000 sudah dibayar)
+            </div>
+            <div class="box center mt8" style="height: 36px">Booking pickup via Biteship ▾</div>
+            <div class="box center mt8" style="height: 36px">
+              Resi otomatis: JNE 88190012… (read-only)
+            </div>
+            <div class="row mt16" style="justify-content: flex-end">
+              <span class="btn">Batal</span><span class="btn primary">Buat & Tandai Dikirim</span>
+            </div>
+          </div>
+
+          <h2 class="sec">Komplain / Exception</h2>
+          <div class="box" style="border-color: var(--danger)">
+            <span class="ann">3</span>
+            <div class="row">
+              <span class="btn" style="color: var(--bad)"
+                >↻ Kirim ulang (POD baru, tanpa bayar)</span
+              >
+              <span class="btn" style="color: var(--bad)">↩ Refund item / seluruh order</span>
+              <span style="font-size: 11.5px; color: var(--ink2); align-self: center"
+                >Refund → storno royalti otomatis; lisensi digital dinonaktifkan</span
+              >
+            </div>
+          </div>
+
+          <div class="foot">
+            <span
+              >Timeline order: dibayar → diproses_cetak → dikemas → dikirim → selesai (terlihat
+              pembaca)</span
+            ><span>C6 / 4 admin</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="wf-note" style="max-width: none">
+        <b>Anotasi:</b> <b>①</b> Item fisik & digital terpisah; lisensi digital sudah aktif walau
+        fisik belum dikirim. Panel aksi hanya menampilkan tombol yang sah untuk status sekarang
+        (state machine). <b>②</b> Shipment memakai pilihan kurir pembaca; resi dari API otomatis
+        masuk ke order + dashboard pembaca. <b>③</b> Dua jalur komplain; keduanya menarik royalti
+        via storno bila dipilih refund.
+      </div>
+    </div>
+  </body>
+</html>

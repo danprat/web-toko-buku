@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wireframe — A1 Beranda</title>
+    <link rel="stylesheet" href="assets/wireframe.css" />
+  </head>
+  <body>
+    <header class="wf-header">
+      <h1>A1. Beranda Storefront</h1>
+      <span class="tag pub">publik / pembaca</span>
+    </header>
+    <p class="wf-sub">
+      Konversi dua arah: beli buku (bawah) & mulai ajukan terbit (atas). Mobile: hero satu kolom,
+      grid produk 2 kolom.
+    </p>
+
+    <div class="wf-frame">
+      <div class="nav">
+        <span class="logo">◈ Penerbit</span><a href="#">Katalog</a><a href="#">Jasa Penerbitan</a>
+        <div class="search">🔍 cari judul / penulis…</div>
+        <span class="spacer"></span><span>🛒 2</span><span>👤 Akun ▾</span>
+      </div>
+
+      <div class="box">
+        <span class="ann">1</span>
+        <div class="row" style="align-items: center">
+          <div style="flex: 1">
+            <div style="font-size: 24px; font-weight: 700">Terbitkan & Jual Buku Anda</div>
+            <div class="line w60"></div>
+            <div class="line w40"></div>
+            <div class="mt16">
+              <span class="btn primary">Mulai Terbitkan Buku</span>
+              <span class="btn">Lihat Katalog</span>
+            </div>
+          </div>
+          <div class="box center" style="width: 280px; height: 120px">ilustrasi / mockup buku</div>
+        </div>
+      </div>
+
+      <h2 class="sec">Jasa Penerbitan — 3 Paket</h2>
+      <div class="box">
+        <span class="ann">2</span>
+        <div class="grid g3">
+          <div class="box solid center" style="height: 86px">Kartu paket Basic<br />Rp — CTA</div>
+          <div class="box solid center" style="height: 86px; border-color: var(--accent)">
+            Kartu paket Standard<br />"Paling Dipilih"
+          </div>
+          <div class="box solid center" style="height: 86px">Kartu paket Premium<br />Rp — CTA</div>
+        </div>
+        <div class="mt8"><span class="btn ghost small">Bandingkan paket & add-on →</span></div>
+      </div>
+
+      <h2 class="sec">Buku Baru</h2>
+      <div class="box">
+        <span class="ann">3</span>
+        <div class="grid g4">
+          <div class="prod">
+            <div class="cov">cover</div>
+            <div class="inf">
+              <div class="ttl">Judul Buku A</div>
+              <div class="sub">Nama Penulis</div>
+              <div class="prc">Rp90.000</div>
+            </div>
+          </div>
+          <div class="prod">
+            <div class="cov">cover</div>
+            <div class="inf">
+              <div class="ttl">Judul Buku B</div>
+              <div class="sub">Nama Penulis</div>
+              <div class="prc">Rp50.000</div>
+            </div>
+          </div>
+          <div class="prod">
+            <div class="cov">cover</div>
+            <div class="inf">
+              <div class="ttl">Judul Buku C</div>
+              <div class="sub">Nama Penulis</div>
+              <div class="prc">Rp75.000</div>
+            </div>
+          </div>
+          <div class="prod">
+            <div class="cov">cover</div>
+            <div class="inf">
+              <div class="ttl">Judul Buku D</div>
+              <div class="sub">Nama Penulis</div>
+              <div class="prc">Rp120.000</div>
+            </div>
+          </div>
+        </div>
+        <div class="mt8"><span class="btn ghost small">Lihat semua →</span></div>
+      </div>
+
+      <h2 class="sec">Terlaris</h2>
+      <div class="box center" style="height: 70px">
+        <span class="ann" style="left: auto; right: -10px">4</span>grid produk 4 kolom — komponen
+        ProductCard sama
+      </div>
+
+      <div class="foot">
+        <span>Footer: Syarat & Ketentuan · Kontak · Sosial media</span
+        ><span>A1 / 6 storefront</span>
+      </div>
+    </div>
+
+    <div class="wf-note">
+      <b>Anotasi:</b> <b>①</b> Hero memuat dua CTA — prioritas konversi jasa (primary) tanpa
+      menyembunyikan belanja. <b>②</b> Strip paket di beranda = penyebut lini jasa; harga
+      ilustratif, sumber tabel <code>paket</code>. <b>③④</b> ProductCard: cover 2:3, judul max 2
+      baris, harga termurah antar format. <b>Empty state:</b> katalog kosong → hero + paket tetap
+      tampil.
+    </div>
+  </body>
+</html>

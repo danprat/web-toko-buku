@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wireframe — C1 Dashboard Admin</title>
+    <link rel="stylesheet" href="assets/wireframe.css" />
+  </head>
+  <body>
+    <header class="wf-header">
+      <h1>C1. Dashboard Admin — Antrean Kerja Harian</h1>
+      <span class="tag">login / admin</span>
+    </header>
+    <p class="wf-sub">
+      Prinsip: admin membuka dashboard dan langsung tahu urutan kerja hari ini. Setiap kartu antrean
+      bisa diklik ke modul terkait.
+    </p>
+
+    <div class="wf-frame">
+      <div class="layout">
+        <div class="side">
+          <div class="box" style="padding: 6px">
+            <div class="it on">🏠 Dashboard</div>
+            <div class="it">✅ Verifikasi Pembayaran <span class="badge warn">4</span></div>
+            <div class="it">✎ Proyek <span class="badge warn">2</span></div>
+            <div class="it">📚 ISBN</div>
+            <div class="it">🏪 Toko</div>
+            <div class="it">📦 Pesanan <span class="badge info">3</span></div>
+            <div class="it">💰 Keuangan & Royalti</div>
+            <div class="it">⚙ Pengaturan</div>
+          </div>
+        </div>
+
+        <div class="main col">
+          <div class="grid g4">
+            <div class="box solid">
+              <span class="ann">1</span>
+              <div class="lbl">Verifikasi menunggu</div>
+              <div style="font-size: 26px; font-weight: 700; color: var(--warn)">4</div>
+              <div style="font-size: 11.5px; color: var(--ink2)">
+                2 jasa · 2 order · tertua 26 jam
+              </div>
+            </div>
+            <div class="box solid">
+              <div class="lbl">Proyek butuh aksi</div>
+              <div style="font-size: 26px; font-weight: 700; color: var(--warn)">2</div>
+              <div style="font-size: 11.5px; color: var(--ink2)">1 kurasi · 1 hasil r2 siap</div>
+            </div>
+            <div class="box solid">
+              <div class="lbl">Order perlu cetak</div>
+              <div style="font-size: 26px; font-weight: 700; color: var(--warn)">3</div>
+              <div style="font-size: 11.5px; color: var(--ink2)">5 eksemplar · 3 judul</div>
+            </div>
+            <div class="box solid">
+              <div class="lbl">Royalti to-pay (Nov)</div>
+              <div style="font-size: 26px; font-weight: 700">Rp485.000</div>
+              <div style="font-size: 11.5px; color: var(--ink2)">3 penulis ≥ ambang</div>
+            </div>
+          </div>
+
+          <h2 class="sec">Penjualan 30 Hari</h2>
+          <div class="box">
+            <span class="ann">2</span>
+            <div class="row" style="align-items: flex-end; gap: 6px; height: 90px">
+              <div
+                style="flex: 1; background: var(--accent); height: 40%; border-radius: 4px 4px 0 0"
+              ></div>
+              <div style="flex: 1; background: var(--accent); height: 55%"></div>
+              <div style="flex: 1; background: var(--accent); height: 35%"></div>
+              <div style="flex: 1; background: #93c5fd; height: 70%"></div>
+              <div style="flex: 1; background: var(--accent); height: 50%"></div>
+              <div style="flex: 1; background: #93c5fd; height: 85%"></div>
+              <div style="flex: 1; background: var(--accent); height: 62%"></div>
+              <div style="flex: 1; background: #93c5fd; height: 45%"></div>
+              <div style="flex: 1; background: var(--accent); height: 58%"></div>
+            </div>
+            <div style="font-size: 11.5px; color: var(--ink2); margin-top: 6px">
+              ■ cetak &nbsp; ■ digital &nbsp; — total Nov: Rp2.140.000 (11 order)
+            </div>
+          </div>
+
+          <h2 class="sec">5 Aktivitas Terbaru</h2>
+          <table class="wf">
+            <tr>
+              <th>Waktu</th>
+              <th>Peristiwa</th>
+              <th>Entitas</th>
+              <th></th>
+            </tr>
+            <tr>
+              <td>09:41</td>
+              <td>Bukti transfer order ORD-20261121-004 diupload</td>
+              <td><span class="badge warn">verifikasi</span></td>
+              <td><span class="btn small primary">Cek →</span></td>
+            </tr>
+            <tr>
+              <td>08:55</td>
+              <td>Penulis approve naskah PRJ-2026-014</td>
+              <td><span class="badge info">proyek</span></td>
+              <td><span class="btn small">Buka →</span></td>
+            </tr>
+            <tr>
+              <td>08:12</td>
+              <td>Order baru menunggu pembayaran</td>
+              <td><span class="badge muted">order</span></td>
+              <td><span class="btn small">Buka →</span></td>
+            </tr>
+            <tr>
+              <td>kemarin</td>
+              <td>Pengajuan baru: paket Standard + add-on HAKI</td>
+              <td><span class="badge muted">pengajuan</span></td>
+              <td><span class="btn small">Buka →</span></td>
+            </tr>
+            <tr>
+              <td>kemarin</td>
+              <td>Kuota download habis (lisensi #88)</td>
+              <td><span class="badge info">reset</span></td>
+              <td><span class="btn small">Proses →</span></td>
+            </tr>
+          </table>
+        </div>
+      </div>
+
+      <div class="foot">
+        <span>Sidebar = urutan kerja harian; badge = jumlah antrean</span><span>C1 / 4 admin</span>
+      </div>
+    </div>
+
+    <div class="wf-note">
+      <b>Anotasi:</b> <b>①</b> Empat CardMetrik = satu layar menjawab "apa yang harus dikerjakan".
+      Klik → modul terkait. <b>②</b> Grafik cetak vs digital memisahkan warna untuk melihat campuran
+      penjualan (basis royalti & POD).
+    </div>
+  </body>
+</html>

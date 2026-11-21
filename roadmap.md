@@ -1,0 +1,3 @@
+- [ ] Build Indonesian bookstore storefront with catalog and publishing packages.
+- [ ] Add author and admin dashboard previews using sample-only interface state.
+- [ ] Verify main flows, responsive layouts, and route metadata; review preview diagnostics.

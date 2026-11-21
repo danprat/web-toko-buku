@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wireframe — Indeks</title>
+    <link rel="stylesheet" href="assets/wireframe.css" />
+    <style>
+      .idx a {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 12px 14px;
+        border: 1px solid var(--line2);
+        border-radius: 10px;
+        text-decoration: none;
+        color: var(--ink);
+        margin-top: 10px;
+        font-weight: 600;
+      }
+      .idx a span {
+        color: var(--ink2);
+        font-weight: 400;
+        font-size: 12px;
+      }
+      .idx a:hover {
+        border-color: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <header class="wf-header">
+      <h1>Wireframe Platform Penerbitan & Toko Buku</h1>
+      <span class="tag">indeks</span>
+    </header>
+    <p class="wf-sub">
+      Low-fidelity — struktur & anotasi, bukan visual final. Gaya mengikuti design tokens di
+      <code>05-uiux-spesifikasi.md</code>. Buka satu per satu di browser.
+    </p>
+
+    <div class="wf-frame">
+      <h2 class="sec">Storefront — Pembaca</h2>
+      <div class="grid g2 idx">
+        <a href="storefront-beranda.html">A1. Beranda <span>hero, paket, buku baru</span></a>
+        <a href="storefront-katalog.html"
+          >A2. Katalog & Filter <span>grid produk, filter, sort</span></a
+        >
+        <a href="storefront-detail-buku.html"
+          >A3. Detail Buku <span>pemilih format cetak/digital</span></a
+        >
+        <a href="storefront-checkout.html"
+          >A5. Checkout & Pembayaran <span>ongkir API, upload bukti</span></a
+        >
+        <a href="pembaca-library.html"
+          >A6. Library Digital <span>lisensi, watermark, kuota unduh</span></a
+        >
+      </div>
+
+      <h2 class="sec mt24">Halaman Jualan Jasa</h2>
+      <div class="grid g2 idx">
+        <a href="storefront-jasa-penerbitan.html"
+          >A4. Jasa Penerbitan <span>paket + add-on + FAQ</span></a
+        >
+      </div>
+
+      <h2 class="sec mt24">Dashboard Penulis</h2>
+      <div class="grid g2 idx">
+        <a href="penulis-dashboard.html"
+          >B1. Ringkasan Penulis <span>proyek aktif, saldo royalti</span></a
+        >
+        <a href="penulis-proyek-detail.html"
+          >B3. Detail Proyek <span>timeline tahap, approval, revisi</span></a
+        >
+      </div>
+
+      <h2 class="sec mt24">Dashboard Admin</h2>
+      <div class="grid g2 idx">
+        <a href="admin-dashboard.html">C1. Dashboard Admin <span>antrean kerja harian</span></a>
+        <a href="admin-verifikasi-pembayaran.html"
+          >C2. Verifikasi Pembayaran <span>bukti transfer, approve/tolak</span></a
+        >
+        <a href="admin-proyek-detail.html"
+          >C3. Proyek — Produksi <span>tahap aktif, kurasi, upload hasil</span></a
+        >
+        <a href="admin-pesanan-detail.html"
+          >C6. Detail Pesanan <span>POD, shipment, refund</span></a
+        >
+      </div>
+
+      <div class="foot">
+        <span>14 file HTML + 1 CSS bersama (assets/wireframe.css)</span><span>v1.0</span>
+      </div>
+    </div>
+  </body>
+</html>

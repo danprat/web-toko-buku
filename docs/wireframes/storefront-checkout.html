@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wireframe — A5 Checkout & Pembayaran</title>
+    <link rel="stylesheet" href="assets/wireframe.css" />
+  </head>
+  <body>
+    <header class="wf-header">
+      <h1>A5. Checkout — Alamat, Ongkir, Transfer Manual</h1>
+      <span class="tag pub">login / pembaca</span>
+    </header>
+    <p class="wf-sub">
+      Stepper 3 langkah. Setelah order dibuat: halaman instruksi transfer + upload bukti. Countdown
+      kadaluarsa 48 jam.
+    </p>
+
+    <div class="wf-frame">
+      <div class="nav">
+        <span class="logo">◈ Penerbit</span><span class="spacer"></span><span>🛒 3 item</span
+        ><span>👤 Dina</span>
+      </div>
+
+      <div class="box">
+        <span class="ann">1</span>
+        <div class="steps">
+          <div class="step done">Keranjang</div>
+          <div class="step now">Alamat & Ongkir</div>
+          <div class="step">Pembayaran</div>
+        </div>
+      </div>
+
+      <div class="row mt16">
+        <div style="flex: 1" class="col">
+          <div class="box">
+            <span class="ann">2</span>
+            <div class="lbl">Alamat Pengiriman</div>
+            <div class="grid g2 mt8">
+              <div class="box center" style="height: 36px">Nama penerima *</div>
+              <div class="box center" style="height: 36px">No. HP (08…) *</div>
+            </div>
+            <div class="box center mt8" style="height: 36px">Alamat lengkap + kode pos *</div>
+            <div class="grid g2 mt8">
+              <div class="box center" style="height: 36px">Kecamatan/Kota ▾ (API)</div>
+              <div class="box center" style="height: 36px">☐ simpan ke buku alamat</div>
+            </div>
+          </div>
+
+          <div class="box">
+            <span class="ann">3</span>
+            <div class="lbl">Pilih Kurir — berat total 950 gr</div>
+            <table class="wf mt8">
+              <tr>
+                <th>Kurir</th>
+                <th>Layanan</th>
+                <th>Estimasi</th>
+                <th>Ongkir</th>
+                <th></th>
+              </tr>
+              <tr>
+                <td>JNE</td>
+                <td>REG</td>
+                <td>2–3 hari</td>
+                <td><b>Rp19.000</b></td>
+                <td>◉</td>
+              </tr>
+              <tr>
+                <td>SiCepat</td>
+                <td>REGULER</td>
+                <td>2–4 hari</td>
+                <td>Rp17.000</td>
+                <td>○</td>
+              </tr>
+              <tr>
+                <td>AnterAja</td>
+                <td>REG</td>
+                <td>3–4 hari</td>
+                <td>Rp15.000</td>
+                <td>○</td>
+              </tr>
+            </table>
+          </div>
+        </div>
+
+        <div style="flex: 0 0 300px">
+          <div class="box solid">
+            <span class="ann">4</span>
+            <div class="lbl">Ringkasan (sticky)</div>
+            <div class="mt8" style="font-size: 13px">
+              Judul Buku A — Cetak ×1 · Rp90.000<br />Judul Buku B — PDF ×2 · Rp100.000<br />Subtotal
+              · <b>Rp190.000</b><br />Ongkir · <b>Rp19.000</b>
+            </div>
+            <div
+              style="
+                border-top: 1px dashed var(--line);
+                margin-top: 8px;
+                padding-top: 8px;
+                font-size: 16px;
+              "
+            >
+              Total <b>Rp209.000</b>
+            </div>
+            <div class="mt16">
+              <span class="btn primary" style="width: 100%; text-align: center"
+                >Buat Pesanan →</span
+              >
+            </div>
+            <div style="font-size: 11px; color: var(--ink2); margin-top: 6px">
+              Item digital diaktifkan begitu pembayaran diverifikasi
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <h2 class="sec">— Setelah order dibuat: halaman Pembayaran —</h2>
+      <div class="box">
+        <span class="ann">5</span>
+        <div class="row">
+          <div style="flex: 1">
+            <div class="badge warn">⏳ Menunggu Pembayaran — sisa 47:58:12</div>
+            <div class="lbl mt8">Transfer tepat Rp209.000 ke:</div>
+            <table class="wf mt8">
+              <tr>
+                <th>Bank</th>
+                <th>No. Rekening</th>
+                <th>Atas Nama</th>
+                <th></th>
+              </tr>
+              <tr>
+                <td>BCA</td>
+                <td><b>1234567890</b> <span class="btn small">copy</span></td>
+                <td>PT Penerbit</td>
+                <td>◉</td>
+              </tr>
+              <tr>
+                <td>Mandiri</td>
+                <td>0987654321 <span class="btn small">copy</span></td>
+                <td>PT Penerbit</td>
+                <td>○</td>
+              </tr>
+            </table>
+          </div>
+          <div style="flex: 0 0 320px">
+            <div class="lbl">Upload Bukti Transfer</div>
+            <div class="box center mt8" style="height: 80px">
+              📥 foto/receipt (JPG·PNG·PDF, ≤5MB)
+            </div>
+            <div class="grid g2 mt8">
+              <div class="box center" style="height: 34px">Nama pengirim *</div>
+              <div class="box center" style="height: 34px">Bank asal *</div>
+            </div>
+            <div class="box center mt8" style="height: 34px">
+              Nominal ditransfer * (validasi = tagihan)
+            </div>
+            <div class="mt8">
+              <span class="btn primary" style="width: 100%; text-align: center"
+                >Kirim Bukti → menunggu verifikasi</span
+              >
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <h2 class="sec">— Setelah verifikasi admin —</h2>
+      <div class="box">
+        <span class="ann">6</span>
+        <div class="row" style="align-items: center">
+          <span class="badge ok">✔ Dibayar — 21 Nov 2026 09:14</span>
+          <span style="color: var(--ink2); font-size: 12px"
+            >Cetak dimulai (est. 3–5 hari kerja) · Lisensi PDF×2 sudah aktif di Library</span
+          >
+          <span class="spacer"></span><span class="btn small">Lacak pesanan</span
+          ><span class="btn small">Buka Library</span>
+        </div>
+      </div>
+
+      <div class="foot">
+        <span
+          >Error: bukti >5MB · kurir tak tersedia → fallback kontak admin · kadaluarsa → "Perpanjang
+          48 jam"</span
+        ><span>A5 / 6 storefront</span>
+      </div>
+    </div>
+
+    <div class="wf-note">
+      <b>Anotasi:</b> <b>①</b> Stepper selalu terlihat. <b>②</b> Alamat dievaluasi via API provider
+      untuk menghitung ongkir akurat. <b>③</b> Rate kurir real-time (Biteship/RajaOngkir).
+      <b>④</b> Ringkasan sticky; total = subtotal + ongkir. <b>⑤</b> Instruksi transfer +
+      UploadBukti dalam satu layar; nominal harus sama persis (validasi inline). <b>⑥</b> Status
+      pasca-verifikasi menjelaskan dua konsekuensi: POD mulai & lisensi digital aktif.
+    </div>
+  </body>
+</html>

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wireframe — A2 Katalog</title>
+    <link rel="stylesheet" href="assets/wireframe.css" />
+  </head>
+  <body>
+    <header class="wf-header">
+      <h1>A2. Katalog & Filter</h1>
+      <span class="tag pub">publik / pembaca</span>
+    </header>
+    <p class="wf-sub">
+      Desktop: filter sidebar kiri. Mobile: tombol "Filter" membuka bottom-sheet. Load-more, bukan
+      infinite scroll.
+    </p>
+
+    <div class="wf-frame">
+      <div class="nav">
+        <span class="logo">◈ Penerbit</span><a href="#">Katalog</a><a href="#">Jasa Penerbitan</a>
+        <div class="search">🔍 cari judul / penulis…</div>
+        <span class="spacer"></span><span>🛒</span><span>👤</span>
+      </div>
+
+      <div class="layout">
+        <div class="side">
+          <div class="box">
+            <span class="ann">1</span>
+            <div class="lbl">Format</div>
+            <div class="mt8">☐ Cetak &nbsp; ☐ PDF &nbsp; ☐ EPUB</div>
+            <div class="lbl mt16">Kategori</div>
+            <div class="mt8">☐ Fiksi &nbsp; ☐ Non-fiksi<br />☐ Anak &nbsp; ☐ Puisi</div>
+            <div class="lbl mt16">Harga</div>
+            <div class="mt8">Rp 0 ———●——— Rp 250.000</div>
+          </div>
+        </div>
+
+        <div class="main">
+          <div class="row" style="justify-content: space-between; align-items: center">
+            <span
+              ><b>24 buku</b>
+              <span style="color: var(--ink2)"
+                >· sort: <span class="badge muted">Terbaru ▾</span></span
+              ></span
+            >
+            <span class="btn small" style="display: inline-block">☰ Filter (mobile)</span>
+          </div>
+          <div class="grid g3 mt16" style="position: relative">
+            <span class="ann">2</span>
+            <div class="prod">
+              <div class="cov">cover</div>
+              <div class="inf">
+                <div class="ttl">Judul Buku A</div>
+                <div class="sub">
+                  Penulis · <span class="badge info">Cetak</span>
+                  <span class="badge info">PDF</span>
+                </div>
+                <div class="prc">Rp50.000–90.000</div>
+              </div>
+            </div>
+            <div class="prod">
+              <div class="cov">cover</div>
+              <div class="inf">
+                <div class="ttl">Judul Buku B</div>
+                <div class="sub">Penulis · <span class="badge info">EPUB</span></div>
+                <div class="prc">Rp40.000</div>
+              </div>
+            </div>
+            <div class="prod">
+              <div class="cov">cover</div>
+              <div class="inf">
+                <div class="ttl">Judul Buku C</div>
+                <div class="sub">Penulis · <span class="badge info">Cetak</span></div>
+                <div class="prc">Rp75.000</div>
+              </div>
+            </div>
+            <div class="prod">
+              <div class="cov">cover</div>
+              <div class="inf">
+                <div class="ttl">Judul Buku D</div>
+                <div class="sub">
+                  Penulis · <span class="badge info">PDF</span> <span class="badge info">EPUB</span>
+                </div>
+                <div class="prc">Rp60.000</div>
+              </div>
+            </div>
+            <div class="prod">
+              <div class="cov">cover</div>
+              <div class="inf">
+                <div class="ttl">Judul Buku E</div>
+                <div class="sub">Penulis · <span class="badge info">Cetak</span></div>
+                <div class="prc">Rp120.000</div>
+              </div>
+            </div>
+            <div class="prod">
+              <div class="cov">cover</div>
+              <div class="inf">
+                <div class="ttl">Judul Buku F</div>
+                <div class="sub">
+                  Penulis · <span class="badge info">Cetak</span>
+                  <span class="badge info">EPUB</span>
+                </div>
+                <div class="prc">Rp85.000</div>
+              </div>
+            </div>
+          </div>
+          <div class="mt24" style="text-align: center"><span class="btn">Muat 6 lagi ↓</span></div>
+          <div class="box center mt16" style="height: 70px">
+            <span class="ann" style="left: auto; right: -10px">3</span>Empty state: "Tidak ada buku
+            untuk filter ini" + tombol Reset
+          </div>
+        </div>
+      </div>
+
+      <div class="foot">
+        <span>Sort: Terbaru / Terlaris / Harga ↑↓</span><span>A2 / 6 storefront</span>
+      </div>
+    </div>
+
+    <div class="wf-note">
+      <b>Anotasi:</b> <b>①</b> Filter chip format/kategori/harga direset sekali klik. <b>②</b> Badge
+      format per kartu membantu pembeli tahu format tersedia sebelum masuk detail. <b>③</b> Empty
+      state selalu ada CTA reset, bukan dead-end.
+    </div>
+  </body>
+</html>
