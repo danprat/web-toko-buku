@@ -11,29 +11,34 @@
 stateDiagram-v2
   [*] --> menunggu_pembayaran: checkout selesai
   menunggu_pembayaran --> menunggu_verifikasi: bukti transfer diupload
-  menunggu_pembayaran --> dibatalkan: kadaluarsa (48 jam) / batal user
+  menunggu_pembayaran --> dibatalkan: kadaluarsa (48 jam, maks 1x perpanjang) / batal user
   menunggu_verifikasi --> dibayar: admin approve
-  menunggu_verifikasi --> menunggu_pembayaran: admin tolak (upload ulang)
+  menunggu_verifikasi --> menunggu_pembayaran: admin tolak 1/2 (upload ulang + grace 24 jam)
+  menunggu_verifikasi --> dibatalkan: admin tolak 2/2 (void)
   dibayar --> diproses_cetak: ada item fisik
   dibayar --> selesai: hanya digital (lisensi aktif)
   diproses_cetak --> dikemas: cetak selesai & dikemas
   dikemas --> dikirim: label/resi dibuat (API)
   dikirim --> selesai: terkirim / konfirmasi user
   dibayar --> direfund: gagal fulfill / komplain
+  diproses_cetak --> direfund: gagal fulfill
+  dikirim --> direfund_sebagian: refund per item (campur)
+  selesai --> direfund_sebagian: refund per item (campur)
   selesai --> [*]
 ```
 
-| Status                | Arti                                                                       | SLA default       |
-| --------------------- | -------------------------------------------------------------------------- | ----------------- |
-| `menunggu_pembayaran` | Order dibuat; tampilkan rekening + nominal + batas waktu                   | 48 jam            |
-| `menunggu_verifikasi` | Bukti transfer masuk, menunggu admin                                       | Dicek maks 24 jam |
-| `dibayar`             | Lunas terverifikasi. Item digital langsung mendapat lisensi                | —                 |
-| `diproses_cetak`      | File produksi dikirim ke percetakan (POD)                                  | 3–5 hari kerja    |
-| `dikemas`             | Eksemplar jadi, dipacking + siap pickup                                    | 1 hari            |
-| `dikirim`             | Resi aktif, dalam perjalanan                                               | mengikuti kurir   |
-| `selesai`             | Sampai tujuan / konfirmasi pembaca. Royalti tetap dihitung sejak `dibayar` | —                 |
-| `dibatalkan`          | Kadaluarsa / dibatalkan pembaca sebelum bayar                              | —                 |
-| `direfund`            | Pembayaran dikembalikan (lihat doc 04)                                     | —                 |
+| Status                | Arti                                                                               | SLA default       |
+| --------------------- | ---------------------------------------------------------------------------------- | ----------------- |
+| `menunggu_pembayaran` | Order dibuat; tampilkan rekening + nominal + batas waktu                           | 48 jam            |
+| `menunggu_verifikasi` | Bukti transfer masuk, menunggu admin                                               | Dicek maks 24 jam |
+| `dibayar`             | Lunas terverifikasi. Item digital langsung mendapat lisensi                        | —                 |
+| `diproses_cetak`      | File produksi dikirim ke percetakan (POD)                                          | 3–5 hari kerja    |
+| `dikemas`             | Eksemplar jadi, dipacking + siap pickup                                            | 1 hari            |
+| `dikirim`             | Resi aktif, dalam perjalanan                                                       | mengikuti kurir   |
+| `selesai`             | Sampai tujuan / konfirmasi pembaca. Royalti tetap dihitung sejak `dibayar`         | —                 |
+| `dibatalkan`          | Kadaluarsa (setelah maks. 1× perpanjangan) / dibatalkan pembaca sebelum bayar      | —                 |
+| `direfund_sebagian`   | Sebagian item direfund; hanya lisensi & royalti item tsb yang dinonaktifkan/storno | —                 |
+| `direfund`            | Seluruh pembayaran dikembalikan (lihat doc 04)                                     | —                 |
 
 **Aturan penting:** royalti akumulasi saat order mencapai `dibayar` (bukan `selesai`) — penulis tidak menanggung keterlambatan kurir. Refund menarik balik entri royalti.
 
@@ -79,12 +84,12 @@ Tanggung jawab admin setelah order `dibayar`:
 
 **Exception handling:**
 
-| Kejadian                                   | Penanganan                                                                                                                     |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| Percetakan telat                           | Admin menandai catatan di order; pembaca melihat status tetap `diproses_cetak` + estimasi; opsional kirim notifikasi penundaan |
-| Alamat salah / gagal antar                 | Kurir retur → hubungi pembaca via info kontak; kirim ulang (ongkir ditanggung sesuai kesepakatan) atau refund ongkir           |
-| Buku rusak saat kirim                      | Pembaca komplain → admin setujui kirim ulang POD baru (tanpa bayar ulang) atau refund item                                     |
-| Judul tidak bisa dicetak (file bermasalah) | Blokir format dari penjualan sampai beres; order yang sudah masuk → refund item tsb                                            |
+| Kejadian                                   | Penanganan                                                                                                                                                                                   |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Percetakan telat                           | Admin menandai catatan di order; pembaca melihat status tetap `diproses_cetak` + estimasi; opsional kirim notifikasi penundaan                                                               |
+| Alamat salah / gagal antar                 | Kurir retur → hubungi pembaca via info kontak; kirim ulang (ongkir ditanggung sesuai kesepakatan) atau refund ongkir                                                                         |
+| Buku rusak saat kirim                      | Pembaca komplain → admin setujui **pengiriman ulang POD baru** (record shipment terpisah tanpa menimpa resi awal, tanpa bayar ulang) atau refund per item (`direfund_sebagian` / `direfund`) |
+| Judul tidak bisa dicetak (file bermasalah) | Blokir format dari penjualan sampai beres; order yang sudah masuk → refund item tsb                                                                                                          |
 
 ## 4. Buku digital (delivery & perlindungan)
 
@@ -116,7 +121,7 @@ Per buku/format admin mengelola:
 | Status format                    | `aktif` / `nonaktif` (bisa dijual atau tidak) |
 | Kategori & kata kunci            | Untuk filter & pencarian                      |
 
-**Validasi penerbitan format:** format cetak tanpa ISBN → tidak boleh `aktif`. Format digital tanpa ISBN digital → tidak boleh `aktif`.
+**Validasi penerbitan format & halaman pra-terbit:** format cetak tanpa ISBN → tidak boleh `aktif`. Format digital tanpa ISBN digital → tidak boleh `aktif`. Sebelum ISBN terbit, buku tampil secara publik di beranda, katalog, dan `/buku/<slug>` dengan status **`pra_terbit`** disertai keterangan jelas _"Proses pengajuan ISBN — Belum bisa dibeli"_ agar tautan produk siap dipakai untuk pengajuan Perpusnas RI sementara tombol beli tetap terkunci; setelah ISBN keluar, record yang sama dinaikkan ke `terbit` tanpa mengubah `slug`.
 
 ## 6. Pesanan internal: eksemplar penulis
 

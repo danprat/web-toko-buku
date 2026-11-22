@@ -1,9 +1,20 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
-import { BookOpenCheck, ChevronDown, Search, ShoppingBag, UserRound } from "lucide-react";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import {
+  BookOpenCheck,
+  ChevronDown,
+  RotateCcw,
+  Search,
+  ShoppingBag,
+  Trash2,
+  UserRound,
+} from "lucide-react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { formatRupiah } from "@/lib/publishing-data";
+import { DEMO_PERSONAS, useAppStore } from "@/lib/store/app-store";
 
 type StorefrontShellProps = {
   children: ReactNode;
@@ -11,14 +22,28 @@ type StorefrontShellProps = {
   onSearch?: (query: string) => void;
 };
 
-export function StorefrontShell({ children, activePath = "/", onSearch }: StorefrontShellProps) {
+export function StorefrontShell({ children, activePath, onSearch }: StorefrontShellProps) {
+  const { state, removeFromCart, setActiveReaderName, setActiveAuthorName, resetDemoData } =
+    useAppStore();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const currentPath = activePath ?? location.pathname;
+
   const [query, setQuery] = useState("");
   const [cartOpen, setCartOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
 
+  const cartCount = state.cart.reduce((sum, item) => sum + item.qty, 0);
+  const cartSubtotal = state.cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+
   const submitSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    onSearch?.(query.trim());
+    const trimmed = query.trim();
+    if (onSearch) {
+      onSearch(trimmed);
+      return;
+    }
+    navigate({ to: "/katalog", search: trimmed ? { q: trimmed } : {} });
   };
 
   return (
@@ -26,7 +51,10 @@ export function StorefrontShell({ children, activePath = "/", onSearch }: Storef
       <div className="bg-secondary text-secondary-foreground">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2 text-xs sm:px-6 lg:px-8">
           <span>Ruang untuk membaca, menerbitkan, dan bertumbuh.</span>
-          <span className="hidden sm:inline">Harga yang tampil adalah contoh.</span>
+          <span className="hidden sm:inline">
+            Pembaca aktif: <strong className="font-medium">{state.activeReaderName}</strong> ·{" "}
+            {state.settings.supportContact}
+          </span>
         </div>
       </div>
       <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur">
@@ -34,27 +62,29 @@ export function StorefrontShell({ children, activePath = "/", onSearch }: Storef
           <Link
             to="/"
             className="flex shrink-0 items-center gap-2.5"
-            aria-label="Ruang Naskah, beranda"
+            aria-label={`${state.settings.brandName}, beranda`}
           >
             <span className="grid size-10 place-items-center rounded-lg bg-primary text-primary-foreground">
               <BookOpenCheck className="size-5" aria-hidden="true" />
             </span>
             <span className="hidden sm:block">
-              <span className="block text-sm font-semibold leading-tight">Ruang Naskah</span>
-              <span className="block text-xs text-muted-foreground">Buku & penerbitan</span>
+              <span className="block text-sm font-semibold leading-tight">
+                {state.settings.brandName}
+              </span>
+              <span className="block text-xs text-muted-foreground">Buku &amp; penerbitan</span>
             </span>
           </Link>
 
           <nav className="hidden items-center gap-1 lg:flex" aria-label="Navigasi utama">
             <Link
               to="/katalog"
-              className={`rounded-md px-3 py-2 text-sm transition-colors hover:bg-accent ${activePath === "/katalog" ? "font-semibold text-primary" : "text-muted-foreground"}`}
+              className={`rounded-md px-3 py-2 text-sm transition-colors hover:bg-accent ${currentPath === "/katalog" ? "font-semibold text-primary" : "text-muted-foreground"}`}
             >
               Katalog
             </Link>
             <Link
               to="/jasa-penerbitan"
-              className={`rounded-md px-3 py-2 text-sm transition-colors hover:bg-accent ${activePath === "/jasa-penerbitan" ? "font-semibold text-primary" : "text-muted-foreground"}`}
+              className={`rounded-md px-3 py-2 text-sm transition-colors hover:bg-accent ${currentPath === "/jasa-penerbitan" ? "font-semibold text-primary" : "text-muted-foreground"}`}
             >
               Jasa Penerbitan
             </Link>
@@ -96,8 +126,8 @@ export function StorefrontShell({ children, activePath = "/", onSearch }: Storef
               type="button"
               variant="ghost"
               size="icon"
-              className="size-11"
-              aria-label="Buka keranjang"
+              className="relative size-11"
+              aria-label={`Buka keranjang (${cartCount} item)`}
               aria-expanded={cartOpen}
               onClick={() => {
                 setCartOpen((open) => !open);
@@ -105,6 +135,11 @@ export function StorefrontShell({ children, activePath = "/", onSearch }: Storef
               }}
             >
               <ShoppingBag aria-hidden="true" />
+              {cartCount > 0 && (
+                <span className="absolute right-1.5 top-1.5 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
+                  {cartCount}
+                </span>
+              )}
             </Button>
             <Button
               type="button"
@@ -127,30 +162,82 @@ export function StorefrontShell({ children, activePath = "/", onSearch }: Storef
             />
 
             {cartOpen && (
-              <div className="absolute right-12 top-12 z-50 w-[min(20rem,calc(100vw-2rem))] border border-border bg-popover p-4 shadow-lg">
-                <p className="font-semibold">Keranjang Anda</p>
-                <p className="mt-2 text-sm text-muted-foreground">Belum ada buku di keranjang.</p>
-                <Button asChild className="mt-4 h-11 w-full">
-                  <Link to="/checkout">Lanjut ke checkout</Link>
-                </Button>
-                <Button asChild variant="outline" className="mt-2 h-11 w-full">
-                  <Link to="/katalog">Jelajahi katalog</Link>
-                </Button>
+              <div className="absolute right-12 top-12 z-50 w-[min(22rem,calc(100vw-2rem))] border border-border bg-popover p-4 shadow-lg">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-semibold">Keranjang Anda ({cartCount})</p>
+                  {state.cart.length > 0 && (
+                    <span className="text-xs font-semibold text-primary">
+                      {formatRupiah(cartSubtotal)}
+                    </span>
+                  )}
+                </div>
+                {state.cart.length === 0 ? (
+                  <>
+                    <p className="mt-2 text-sm text-muted-foreground">
+                      Belum ada buku di keranjang.
+                    </p>
+                    <Button
+                      asChild
+                      variant="outline"
+                      className="mt-4 h-11 w-full"
+                      onClick={() => setCartOpen(false)}
+                    >
+                      <Link to="/katalog">Jelajahi katalog</Link>
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <ul className="mt-3 max-h-60 divide-y divide-border overflow-y-auto">
+                      {state.cart.map((item) => {
+                        const book = state.books.find((b) => b.slug === item.slug);
+                        return (
+                          <li
+                            key={`${item.slug}-${item.format}`}
+                            className="flex items-center justify-between gap-2 py-2.5 text-sm"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate font-medium">{book?.title ?? item.slug}</p>
+                              <p className="text-xs text-muted-foreground">
+                                {item.format} × {item.qty} · {formatRupiah(item.price * item.qty)}
+                              </p>
+                            </div>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-8 shrink-0 text-muted-foreground hover:text-danger"
+                              aria-label={`Hapus ${book?.title ?? item.slug} (${item.format})`}
+                              onClick={() => removeFromCart(item.slug, item.format)}
+                            >
+                              <Trash2 className="size-4" aria-hidden="true" />
+                            </Button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <Button asChild className="mt-4 h-11 w-full" onClick={() => setCartOpen(false)}>
+                      <Link to="/checkout">Lanjut ke checkout</Link>
+                    </Button>
+                  </>
+                )}
               </div>
             )}
+
             {accountOpen && (
-              <div className="absolute right-0 top-12 z-50 w-[min(18rem,calc(100vw-2rem))] border border-border bg-popover p-2 shadow-lg">
+              <div className="absolute right-0 top-12 z-50 w-[min(19rem,calc(100vw-2rem))] border border-border bg-popover p-2 shadow-lg">
                 <p className="px-3 py-2 text-xs font-semibold uppercase text-muted-foreground">
-                  Akun pembaca
+                  Akun aktif: {state.activeReaderName}
                 </p>
                 <Link
                   to="/pesanan"
+                  onClick={() => setAccountOpen(false)}
                   className="block rounded-md px-3 py-2.5 text-sm hover:bg-accent"
                 >
                   Pesanan Saya
                 </Link>
                 <Link
                   to="/library"
+                  onClick={() => setAccountOpen(false)}
                   className="block rounded-md px-3 py-2.5 text-sm hover:bg-accent"
                 >
                   Library Digital
@@ -161,17 +248,56 @@ export function StorefrontShell({ children, activePath = "/", onSearch }: Storef
                 </p>
                 <Link
                   to="/penulis"
+                  onClick={() => setAccountOpen(false)}
                   className="block rounded-md px-3 py-2.5 text-sm hover:bg-accent"
                 >
                   Dashboard penulis
                 </Link>
-                <Link to="/admin" className="block rounded-md px-3 py-2.5 text-sm hover:bg-accent">
+                <Link
+                  to="/admin"
+                  onClick={() => setAccountOpen(false)}
+                  className="block rounded-md px-3 py-2.5 text-sm hover:bg-accent"
+                >
                   Panel admin
                 </Link>
                 <div className="my-1 border-t border-border" />
-                <p className="px-3 py-2 text-xs text-muted-foreground">
-                  Masuk dan pendaftaran belum diaktifkan — pratinjau sebagai akun contoh.
+                <p className="px-3 py-1.5 text-xs font-semibold uppercase text-muted-foreground">
+                  Ganti persona simulasi
                 </p>
+                <div className="space-y-1 px-2 pb-1">
+                  {DEMO_PERSONAS.filter((p) => !p.isAdmin).map((persona) => (
+                    <button
+                      key={persona.name}
+                      type="button"
+                      onClick={() => {
+                        setActiveReaderName(persona.name);
+                        setActiveAuthorName(persona.name);
+                        setAccountOpen(false);
+                        toast.success(`Beralih ke akun ${persona.name}`, {
+                          description: "Akun memiliki kapabilitas ganda: belanja & menerbitkan.",
+                        });
+                      }}
+                      className={`w-full rounded-md px-2.5 py-2 text-left text-xs transition-colors hover:bg-accent ${
+                        state.activeReaderName === persona.name
+                          ? "bg-accent font-semibold text-primary"
+                          : "text-muted-foreground"
+                      }`}
+                    >
+                      {persona.name} ({persona.email})
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetDemoData();
+                      setAccountOpen(false);
+                      toast.info("Data simulasi dikembalikan ke kondisi awal.");
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+                  >
+                    <RotateCcw className="size-3.5" aria-hidden="true" /> Reset data simulasi
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -182,13 +308,13 @@ export function StorefrontShell({ children, activePath = "/", onSearch }: Storef
         >
           <Link
             to="/katalog"
-            className={`whitespace-nowrap rounded-md px-3 py-2 text-sm ${activePath === "/katalog" ? "bg-accent font-medium text-primary" : "text-muted-foreground"}`}
+            className={`whitespace-nowrap rounded-md px-3 py-2 text-sm ${currentPath === "/katalog" ? "bg-accent font-medium text-primary" : "text-muted-foreground"}`}
           >
             Katalog
           </Link>
           <Link
             to="/jasa-penerbitan"
-            className={`whitespace-nowrap rounded-md px-3 py-2 text-sm ${activePath === "/jasa-penerbitan" ? "bg-accent font-medium text-primary" : "text-muted-foreground"}`}
+            className={`whitespace-nowrap rounded-md px-3 py-2 text-sm ${currentPath === "/jasa-penerbitan" ? "bg-accent font-medium text-primary" : "text-muted-foreground"}`}
           >
             Jasa Penerbitan
           </Link>
@@ -206,10 +332,19 @@ export function StorefrontShell({ children, activePath = "/", onSearch }: Storef
           <div className="sm:col-span-2">
             <div className="flex items-center gap-2 font-semibold">
               <BookOpenCheck className="size-5 text-primary" aria-hidden="true" />
-              Ruang Naskah
+              {state.settings.brandName}
             </div>
             <p className="mt-3 max-w-sm text-sm leading-6 text-muted-foreground">
-              Membantu cerita menemukan pembaca—dan membantu penulis membawa naskahnya menjadi buku.
+              {state.settings.legalText}
+            </p>
+            <p className="mt-2 text-xs text-muted-foreground">
+              Dukungan:{" "}
+              <a
+                href={`mailto:${state.settings.supportContact}`}
+                className="font-medium text-primary hover:underline"
+              >
+                {state.settings.supportContact}
+              </a>
             </p>
           </div>
           <div>
@@ -242,7 +377,7 @@ export function StorefrontShell({ children, activePath = "/", onSearch }: Storef
           </div>
         </div>
         <div className="border-t border-border px-4 py-4 text-center text-xs text-muted-foreground">
-          © 2026 Ruang Naskah · Antarmuka pratinjau
+          © 2026 {state.settings.brandName} · Seluruh alur terhubung pada sesi lokal
         </div>
       </footer>
     </div>

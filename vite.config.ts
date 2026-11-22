@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, type UserConfig } from "vite";
 import viteReact from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import tsConfigPaths from "vite-tsconfig-paths";
@@ -24,7 +24,7 @@ export default defineConfig((env) => {
   if (env.command === "build") plugins.push(nitro({ preset: "cloudflare-module" }));
   plugins.push(viteReact());
 
-  return {
+  const config: UserConfig = {
     css: { transformer: "lightningcss" },
     resolve: {
       alias: { "@": `${process.cwd()}/src` },
@@ -49,16 +49,17 @@ export default defineConfig((env) => {
     },
     server: { host: "::", port: 8080 },
     plugins,
-    // Never set ssr.external or resolve.external: the Worker has no runtime module
-    // resolution, so the build fails. Never add compression (compressPublicAssets,
-    // vite-plugin-compression): hosting already compresses at the edge.
-    ...(isDevBuild
-      ? {
-          environments: {
-            client: { define: { "process.env.NODE_ENV": JSON.stringify("development") } },
-          },
-          esbuild: { keepNames: true },
-        }
-      : {}),
   };
+
+  // Never set ssr.external or resolve.external: the Worker has no runtime module
+  // resolution, so the build fails. Never add compression (compressPublicAssets,
+  // vite-plugin-compression): hosting already compresses at the edge.
+  if (isDevBuild) {
+    config.environments = {
+      client: { define: { "process.env.NODE_ENV": JSON.stringify("development") } },
+    };
+    config.build = { minify: false };
+  }
+
+  return config;
 });

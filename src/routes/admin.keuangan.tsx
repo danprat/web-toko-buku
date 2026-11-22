@@ -1,5 +1,15 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { FileDown, Layers, RefreshCcw, Send, Wallet } from "lucide-react";
+import {
+  CheckCircle2,
+  FileDown,
+  Layers,
+  Plus,
+  Printer,
+  RefreshCcw,
+  Send,
+  ShieldCheck,
+  Wallet,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -7,6 +17,7 @@ import { AdminShell } from "@/components/admin-shell";
 import { MetricCard } from "@/components/metric-card";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -15,8 +26,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -27,8 +45,10 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { payoutProposals, refundRecords, verificationQueue } from "@/lib/admin-data";
+import type { PayoutRecord, RefundRecord } from "@/lib/admin-data";
+import { royaltyTypeLabel, type RoyaltyLedgerType } from "@/lib/author-data";
 import { formatDate, formatRupiah } from "@/lib/publishing-data";
+import { useAppStore } from "@/lib/store/app-store";
 
 export const Route = createFileRoute("/admin/keuangan")({
   head: () => ({
@@ -36,7 +56,10 @@ export const Route = createFileRoute("/admin/keuangan")({
       { title: "Keuangan & Royalti — Panel Admin" },
       { name: "robots", content: "noindex" },
       { property: "og:title", content: "Keuangan & Royalti — Panel Admin" },
-      { property: "og:description", content: "Payout royalti, ledger, refund, dan laporan." },
+      {
+        property: "og:description",
+        content: "Payout royalti, ledger, refund, verifikasi rekening, dan laporan.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -44,118 +67,118 @@ export const Route = createFileRoute("/admin/keuangan")({
   component: FinancePage,
 });
 
-// Ledger admin = cermin ledger penulis (doc 04 §3.3) + akumulasi Okt dua penulis lain.
-const royaltyLedgerAdmin = [
-  {
-    date: "2026-11-15",
-    writer: "Nadia Pramesti",
-    desc: "Penjualan 2× cetak — Kota di Balik Hujan",
-    type: "penjualan_cetak",
-    amount: 19200,
-  },
-  {
-    date: "2026-11-14",
-    writer: "Nadia Pramesti",
-    desc: "Penjualan 1× cetak — Fiksi Fajar",
-    type: "penjualan_cetak",
-    amount: 8900,
-  },
-  {
-    date: "2026-11-18",
-    writer: "Nadia Pramesti",
-    desc: "Storno 1× cetak — Fiksi Fajar (order direfund)",
-    type: "storno",
-    amount: -8900,
-  },
-  {
-    date: "2026-11-12",
-    writer: "Nadia Pramesti",
-    desc: "Penjualan 1× PDF — Kota di Balik Hujan",
-    type: "penjualan_digital",
-    amount: 21600,
-  },
-  {
-    date: "2026-11-08",
-    writer: "Nadia Pramesti",
-    desc: "Penjualan 3× EPUB — Kota di Balik Hujan",
-    type: "penjualan_digital",
-    amount: 57600,
-  },
-  {
-    date: "2026-11-05",
-    writer: "Nadia Pramesti",
-    desc: "Payout periode Okt 2026",
-    type: "payout",
-    amount: -120000,
-  },
-  {
-    date: "2026-11-05",
-    writer: "Nadia Pramesti",
-    desc: "Penjualan 2× cetak — Kota di Balik Hujan",
-    type: "penjualan_cetak",
-    amount: 19200,
-  },
-  {
-    date: "2026-10-31",
-    writer: "Nadia Pramesti",
-    desc: "Penyesuaian — akumulasi royalti Okt (sebelum ledger live)",
-    type: "penyesuaian",
-    amount: 134400,
-  },
-  {
-    date: "2026-11-11",
-    writer: "Mira Sasmita",
-    desc: "Penjualan 2× cetak — Kebun Terakhir",
-    type: "penjualan_cetak",
-    amount: 15600,
-  },
-  {
-    date: "2026-10-31",
-    writer: "Mira Sasmita",
-    desc: "Penyesuaian — akumulasi royalti Okt (sebelum ledger live)",
-    type: "penyesuaian",
-    amount: 152400,
-  },
-  {
-    date: "2026-11-13",
-    writer: "Dimas Wicaksono",
-    desc: "Penjualan 2× EPUB — Peta Bintang",
-    type: "penjualan_digital",
-    amount: 30400,
-  },
-  {
-    date: "2026-10-31",
-    writer: "Dimas Wicaksono",
-    desc: "Penyesuaian — akumulasi royalti Okt (sebelum ledger live)",
-    type: "penyesuaian",
-    amount: 94600,
-  },
-];
-
-const totalRoyaltyDebt = payoutProposals.reduce((sum, item) => sum + item.net, 0);
-
 function FinancePage() {
-  const [transferTarget, setTransferTarget] = useState<(typeof payoutProposals)[number] | null>(
-    null,
-  );
-  const [rolloverTarget, setRolloverTarget] = useState<(typeof payoutProposals)[number] | null>(
-    null,
-  );
+  const {
+    state,
+    generatePayoutsForPeriod,
+    markPayoutPaid,
+    markPayoutRolledOver,
+    completeRefund,
+    addManualLedgerAdjustment,
+    verifyAuthorBank,
+  } = useAppStore();
+
+  const [payoutPeriod, setPayoutPeriod] = useState("2026-11");
+  const [transferTarget, setTransferTarget] = useState<PayoutRecord | null>(null);
+  const [rolloverTarget, setRolloverTarget] = useState<PayoutRecord | null>(null);
   const [rolloverReason, setRolloverReason] = useState("");
-  const [paidOut, setPaidOut] = useState<string[]>([]);
-  const [generated, setGenerated] = useState(true);
-  const [transferProof, setTransferProof] = useState(false);
+  const [transferProofName, setTransferProofName] = useState("");
   const [rekeningChecked, setRekeningChecked] = useState(false);
+
+  const [refundTarget, setRefundTarget] = useState<RefundRecord | null>(null);
+  const [refundProofName, setRefundProofName] = useState("");
+
   const [ledgerWriter, setLedgerWriter] = useState("Semua");
+  const [ledgerType, setLedgerType] = useState<RoyaltyLedgerType | "Semua">("Semua");
+  const [ledgerPeriod, setLedgerPeriod] = useState("Semua");
+
+  const [adjOpen, setAdjOpen] = useState(false);
+  const [adjWriter, setAdjWriter] = useState("Nadia Pramesti");
+  const [adjAmount, setAdjAmount] = useState("");
+  const [adjDesc, setAdjDesc] = useState("");
+
+  const allWriters = useMemo(
+    () => Array.from(new Set(state.authorProfiles.map((a) => a.name))),
+    [state.authorProfiles],
+  );
+
+  // Semua angka dihitung LIVE dari store (tidak ada angka hardcoded)
+  const totalRoyaltyDebt = useMemo(
+    () => state.royaltyLedger.reduce((sum, entry) => sum + entry.amount, 0),
+    [state.royaltyLedger],
+  );
+
+  const pendingPayouts = state.payouts.filter((p) => p.status === "Menunggu transfer");
+  const pendingRefunds = state.refunds.filter((r) => r.status === "Diproses");
+  const unverifiedBanksCount = state.authorProfiles.filter(
+    (a) => !a.bankVerified && Boolean(a.bankNumber),
+  ).length;
+
+  const financeReport = useMemo(() => {
+    const jasaVerified = state.projects
+      .filter((p) => p.invoice.paid)
+      .reduce((sum, p) => sum + p.invoice.amount, 0);
+
+    const paidOrders = state.orders.filter(
+      (o) =>
+        o.jenis === "pembaca" &&
+        !["menunggu_pembayaran", "menunggu_verifikasi", "dibatalkan"].includes(o.status),
+    );
+    let cetakRevenue = 0;
+    let digitalRevenue = 0;
+    for (const o of paidOrders) {
+      for (const item of o.items) {
+        if (item.jenis === "fisik") cetakRevenue += item.price * item.qty;
+        else digitalRevenue += item.price * item.qty;
+      }
+    }
+
+    const refundOut = state.refunds
+      .filter((r) => r.status === "Selesai")
+      .reduce((sum, r) => sum + r.amount, 0);
+    const payoutOut = state.payouts
+      .filter((p) => p.status === "Dibayar")
+      .reduce((sum, p) => sum + p.net, 0);
+
+    const refundedOrdersCount = paidOrders.filter((o) =>
+      ["direfund", "direfund_sebagian"].includes(o.status),
+    ).length;
+    const refundRate =
+      paidOrders.length > 0 ? Math.round((refundedOrdersCount / paidOrders.length) * 100) : 0;
+
+    return {
+      jasaVerified,
+      cetakRevenue,
+      digitalRevenue,
+      totalIn: jasaVerified + cetakRevenue + digitalRevenue,
+      refundOut,
+      payoutOut,
+      netCash: jasaVerified + cetakRevenue + digitalRevenue - refundOut - payoutOut,
+      paidOrdersCount: paidOrders.length,
+      refundedOrdersCount,
+      refundRate,
+    };
+  }, [state.projects, state.orders, state.refunds, state.payouts]);
 
   const ledgerRows = useMemo(
     () =>
-      royaltyLedgerAdmin.filter(
-        (entry) => ledgerWriter === "Semua" || entry.writer === ledgerWriter,
-      ),
-    [ledgerWriter],
+      [...state.royaltyLedger]
+        .filter(
+          (entry) =>
+            (ledgerWriter === "Semua" || entry.writer === ledgerWriter) &&
+            (ledgerType === "Semua" || entry.type === ledgerType) &&
+            (ledgerPeriod === "Semua" || entry.date.startsWith(ledgerPeriod)),
+        )
+        .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)),
+    [state.royaltyLedger, ledgerWriter, ledgerType, ledgerPeriod],
   );
-  const oldestVerification = Math.max(...verificationQueue.map((item) => item.ageHours));
+
+  const oldestVerification = state.verifications.reduce(
+    (max, item) => Math.max(max, item.ageHours),
+    0,
+  );
+
+  const periodPayouts = state.payouts.filter((p) => p.period === payoutPeriod);
 
   return (
     <AdminShell title="Keuangan & Royalti">
@@ -163,26 +186,27 @@ function FinancePage() {
         <MetricCard
           label="Hutang royalti"
           value={formatRupiah(totalRoyaltyDebt)}
-          hint="Akumulasi ledger bersih (3 penulis)"
+          hint="Sum ledger belum dibayar (real-time)"
           icon={Wallet}
         />
         <MetricCard
-          label="Payout proposal"
-          value={String(payoutProposals.filter((item) => !paidOut.includes(item.writer)).length)}
-          hint="Penulis ≥ ambang, rekening lengkap"
-          tone="warning"
+          label="Payout menunggu"
+          value={String(pendingPayouts.length)}
+          hint="Penulis ≥ ambang, rekening terverifikasi"
+          tone={pendingPayouts.length > 0 ? "warning" : "default"}
           icon={Send}
         />
         <MetricCard
-          label="Refund aktif"
-          value={String(refundRecords.filter((item) => item.status !== "Dibayar").length)}
-          hint="Menunggu bukti kirim"
+          label="Refund diproses"
+          value={String(pendingRefunds.length)}
+          hint="Menunggu transfer & upload bukti"
+          tone={pendingRefunds.length > 0 ? "warning" : "default"}
           icon={RefreshCcw}
         />
         <MetricCard
-          label="Pendapatan Nov"
-          value={formatRupiah(5648000)}
-          hint="Jasa + cetak + digital (kas terverifikasi)"
+          label="Kas masuk terverifikasi"
+          value={formatRupiah(financeReport.totalIn)}
+          hint="Jasa + buku cetak + buku digital"
           icon={Layers}
         />
       </section>
@@ -190,13 +214,16 @@ function FinancePage() {
       <Tabs defaultValue="payout" className="mt-8">
         <TabsList className="h-11 w-full justify-start overflow-x-auto sm:w-auto">
           <TabsTrigger value="payout" className="px-4">
-            Payout
+            Payout ({pendingPayouts.length})
           </TabsTrigger>
           <TabsTrigger value="ledger" className="px-4">
             Ledger
           </TabsTrigger>
           <TabsTrigger value="refund" className="px-4">
-            Refund
+            Refund ({pendingRefunds.length})
+          </TabsTrigger>
+          <TabsTrigger value="rekening" className="px-4">
+            Verifikasi Rekening ({unverifiedBanksCount})
           </TabsTrigger>
           <TabsTrigger value="laporan" className="px-4">
             Laporan
@@ -206,105 +233,202 @@ function FinancePage() {
         {/* Tab Payout */}
         <TabsContent value="payout" className="mt-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-muted-foreground">
-              Periode Nov 2026 — cutoff akhir bulan, diproses awal Des. Minimum payout Rp100.000 ·
-              potongan pajak 0% (default).
-            </p>
-            <Button
-              className="h-11"
-              variant={generated ? "secondary" : "default"}
-              disabled={generated}
-              onClick={() => {
-                setGenerated(true);
-                toast.success("Proposal payout digenerate", {
-                  description: "3 penulis memenuhi ambang payout dan rekening lengkap.",
-                });
-              }}
-            >
-              <FileDown aria-hidden="true" />{" "}
-              {generated ? "Proposal periode ini aktif" : "Generate payout periode ini"}
-            </Button>
+            <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+              <label className="flex items-center gap-2">
+                <span>Periode:</span>
+                <Select value={payoutPeriod} onValueChange={setPayoutPeriod}>
+                  <SelectTrigger className="h-9 w-36 bg-background">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="2026-12">2026-12</SelectItem>
+                    <SelectItem value="2026-11">2026-11</SelectItem>
+                    <SelectItem value="2026-10">2026-10</SelectItem>
+                  </SelectContent>
+                </Select>
+              </label>
+              <span>
+                Min. payout {formatRupiah(state.settings.minPayout)} · pajak{" "}
+                {state.settings.taxRate}%
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-10"
+                onClick={() => window.print()}
+              >
+                <Printer aria-hidden="true" /> Cetak Rekap Payout
+              </Button>
+              <Button
+                className="h-10"
+                onClick={() => {
+                  const res = generatePayoutsForPeriod(payoutPeriod);
+                  if (res.created === 0 && res.rolledOver === 0) {
+                    toast.info(
+                      `Proposal periode ${payoutPeriod} sudah lengkap atau tidak ada saldo baru.`,
+                    );
+                  } else {
+                    toast.success(`Proposal ${payoutPeriod} digenerate`, {
+                      description: `${res.created} siap transfer · ${res.rolledOver} rolled over (di bawah ambang / rekening belum diverifikasi).`,
+                    });
+                  }
+                }}
+              >
+                <FileDown aria-hidden="true" /> Generate payout {payoutPeriod}
+              </Button>
+            </div>
           </div>
+
           <div className="mt-4 overflow-x-auto border border-border bg-background">
-            <Table className="min-w-[760px]">
+            <Table className="min-w-[820px]">
               <TableHeader>
                 <TableRow>
                   <TableHead>Penulis</TableHead>
-                  <TableHead className="text-right">Saldo</TableHead>
-                  <TableHead>Rekening</TableHead>
+                  <TableHead className="text-right">Bruto</TableHead>
+                  <TableHead className="text-right">Pajak</TableHead>
                   <TableHead className="text-right">Netto</TableHead>
+                  <TableHead>Rekening</TableHead>
+                  <TableHead>Status</TableHead>
                   <TableHead className="text-right">Aksi</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {payoutProposals.map((proposal) => {
-                  const done = paidOut.includes(proposal.writer);
-                  return (
-                    <TableRow key={proposal.writer}>
-                      <TableCell className="font-medium">{proposal.writer}</TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {formatRupiah(proposal.balance)}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">{proposal.bank}</TableCell>
-                      <TableCell className="text-right font-semibold tabular-nums">
-                        {formatRupiah(proposal.net)}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {done ? (
-                          <StatusBadge status="Dibayar" />
-                        ) : (
-                          <div className="flex justify-end gap-2">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="h-9"
-                              onClick={() => setRolloverTarget(proposal)}
-                            >
-                              Roll-over
-                            </Button>
-                            <Button
-                              size="sm"
-                              className="h-9"
-                              onClick={() => setTransferTarget(proposal)}
-                            >
-                              <Send aria-hidden="true" /> Transfer
-                            </Button>
-                          </div>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
+                {periodPayouts.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
+                      Belum ada proposal untuk periode {payoutPeriod}. Klik &ldquo;Generate
+                      payout&rdquo; untuk menghitung berdasarkan cutoff akhir bulan.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  periodPayouts.map((proposal) => {
+                    const authorProf = state.authorProfiles.find((a) => a.name === proposal.writer);
+                    const bankOk = Boolean(authorProf?.bankVerified);
+                    return (
+                      <TableRow key={proposal.id}>
+                        <TableCell className="font-medium">{proposal.writer}</TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {formatRupiah(proposal.balance)}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums text-muted-foreground">
+                          {formatRupiah(proposal.tax)}
+                        </TableCell>
+                        <TableCell className="text-right font-semibold tabular-nums">
+                          {formatRupiah(proposal.net)}
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">
+                          {proposal.bank}
+                          {!bankOk && (
+                            <span className="ml-1.5 text-warning">(belum terverifikasi)</span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <StatusBadge status={proposal.status} />
+                          {proposal.status === "Rolled over" && proposal.rolloverReason && (
+                            <p className="mt-1 max-w-44 text-[11px] text-muted-foreground">
+                              {proposal.rolloverReason}
+                            </p>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {proposal.status === "Menunggu transfer" ? (
+                            <div className="flex justify-end gap-2">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-9"
+                                onClick={() => setRolloverTarget(proposal)}
+                              >
+                                Roll-over
+                              </Button>
+                              <Button
+                                size="sm"
+                                className="h-9"
+                                disabled={!bankOk}
+                                title={
+                                  bankOk
+                                    ? "Transfer payout"
+                                    : "Verifikasi rekening penulis dulu di tab Verifikasi Rekening"
+                                }
+                                onClick={() => setTransferTarget(proposal)}
+                              >
+                                <Send aria-hidden="true" /> Transfer
+                              </Button>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">
+                              {proposal.paidAt ? formatDate(proposal.paidAt) : "Ditunda"}
+                            </span>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
+                )}
               </TableBody>
             </Table>
           </div>
         </TabsContent>
 
-        {/* Tab Ledger */}
+        {/* Tab Ledger (Filter Penulis + Periode + Tipe + Penyesuaian Manual) */}
         <TabsContent value="ledger" className="mt-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap gap-2" aria-label="Filter ledger per penulis">
-              {["Semua", "Nadia Pramesti", "Mira Sasmita", "Dimas Wicaksono"].map((writer) => (
-                <Button
-                  key={writer}
-                  type="button"
-                  size="sm"
-                  variant={ledgerWriter === writer ? "default" : "outline"}
-                  className="h-9"
-                  onClick={() => setLedgerWriter(writer)}
-                >
-                  {writer}
-                </Button>
-              ))}
+            <div className="flex flex-wrap items-center gap-2">
+              <Select value={ledgerWriter} onValueChange={setLedgerWriter}>
+                <SelectTrigger className="h-9 w-44 bg-background">
+                  <SelectValue placeholder="Penulis" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Semua">Semua penulis</SelectItem>
+                  {allWriters.map((w) => (
+                    <SelectItem key={w} value={w}>
+                      {w}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select value={ledgerPeriod} onValueChange={setLedgerPeriod}>
+                <SelectTrigger className="h-9 w-36 bg-background">
+                  <SelectValue placeholder="Periode" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Semua">Semua periode</SelectItem>
+                  <SelectItem value="2026-11">Nov 2026</SelectItem>
+                  <SelectItem value="2026-10">Okt 2026</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select
+                value={ledgerType}
+                onValueChange={(v) => setLedgerType(v as RoyaltyLedgerType | "Semua")}
+              >
+                <SelectTrigger className="h-9 w-40 bg-background">
+                  <SelectValue placeholder="Tipe" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Semua">Semua tipe</SelectItem>
+                  {(Object.keys(royaltyTypeLabel) as RoyaltyLedgerType[]).map((t) => (
+                    <SelectItem key={t} value={t}>
+                      {royaltyTypeLabel[t]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-            <p className="text-sm text-muted-foreground">
-              Hutang royalti:{" "}
-              <span className="font-semibold text-foreground">
-                {formatRupiah(totalRoyaltyDebt)}
-              </span>{" "}
-              (sum ledger belum dibayar)
-            </p>
+            <div className="flex items-center gap-3">
+              <p className="text-sm text-muted-foreground">
+                Hutang royalti:{" "}
+                <span className="font-semibold text-foreground">
+                  {formatRupiah(totalRoyaltyDebt)}
+                </span>
+              </p>
+              <Button size="sm" variant="outline" className="h-9" onClick={() => setAdjOpen(true)}>
+                <Plus className="size-3.5" aria-hidden="true" /> Penyesuaian manual
+              </Button>
+            </div>
           </div>
+
           <div className="mt-4 overflow-x-auto border border-border bg-background">
             <Table className="min-w-[760px]">
               <TableHeader>
@@ -318,13 +442,15 @@ function FinancePage() {
               </TableHeader>
               <TableBody>
                 {ledgerRows.map((entry) => (
-                  <TableRow key={`${entry.date}-${entry.writer}-${entry.desc}`}>
+                  <TableRow key={entry.id}>
                     <TableCell className="whitespace-nowrap text-muted-foreground">
                       {formatDate(entry.date)}
                     </TableCell>
                     <TableCell className="font-medium">{entry.writer}</TableCell>
                     <TableCell>{entry.desc}</TableCell>
-                    <TableCell className="text-muted-foreground">{entry.type}</TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {royaltyTypeLabel[entry.type]}
+                    </TableCell>
                     <TableCell
                       className={`text-right tabular-nums ${entry.amount < 0 ? "text-danger" : "text-success"}`}
                     >
@@ -339,21 +465,21 @@ function FinancePage() {
           </div>
         </TabsContent>
 
-        {/* Tab Refund */}
+        {/* Tab Refund (dengan aksi Upload Bukti & Selesaikan Refund!) */}
         <TabsContent value="refund" className="mt-5">
           <div className="overflow-x-auto border border-border bg-background">
-            <Table className="min-w-[700px]">
+            <Table className="min-w-[760px]">
               <TableHeader>
                 <TableRow>
                   <TableHead>Kode</TableHead>
-                  <TableHead>Entitas</TableHead>
+                  <TableHead>Entitas &amp; Alasan</TableHead>
                   <TableHead className="text-right">Nominal</TableHead>
-                  <TableHead>Status bukti</TableHead>
-                  <TableHead className="text-right">Tanggal</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Aksi / Tanggal</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {refundRecords.map((refund) => (
+                {state.refunds.map((refund) => (
                   <TableRow key={refund.code}>
                     <TableCell className="font-medium">{refund.code}</TableCell>
                     <TableCell>
@@ -365,8 +491,22 @@ function FinancePage() {
                         >
                           {refund.entity}
                         </Link>
+                      ) : refund.projectId ? (
+                        <Link
+                          to="/admin/proyek/$id"
+                          params={{ id: refund.projectId }}
+                          className="font-medium text-primary hover:underline"
+                        >
+                          {refund.entity}
+                        </Link>
                       ) : (
-                        refund.entity
+                        <span className="font-medium">{refund.entity}</span>
+                      )}
+                      <p className="mt-0.5 text-xs text-muted-foreground">{refund.reason}</p>
+                      {refund.recipientBank && (
+                        <p className="text-xs text-muted-foreground">
+                          Tujuan: {refund.recipientBank}
+                        </p>
                       )}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
@@ -375,8 +515,24 @@ function FinancePage() {
                     <TableCell>
                       <StatusBadge status={refund.status} />
                     </TableCell>
-                    <TableCell className="text-right text-muted-foreground">
-                      {formatDate(refund.date)}
+                    <TableCell className="text-right">
+                      {refund.status === "Diproses" ? (
+                        <Button
+                          size="sm"
+                          className="h-9"
+                          onClick={() => {
+                            setRefundTarget(refund);
+                            setRefundProofName("");
+                          }}
+                        >
+                          Upload Bukti &amp; Selesaikan
+                        </Button>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">
+                          {formatDate(refund.date)}
+                          {refund.proofFile ? ` · ${refund.proofFile}` : ""}
+                        </span>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -385,60 +541,131 @@ function FinancePage() {
           </div>
         </TabsContent>
 
-        {/* Tab Laporan */}
+        {/* Tab Verifikasi Profil & Rekening Penulis (menutup PH-12 / SP-05) */}
+        <TabsContent value="rekening" className="mt-5">
+          <div className="overflow-x-auto border border-border bg-background">
+            <Table className="min-w-[760px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Penulis &amp; NIK</TableHead>
+                  <TableHead>Rekening Payout</TableHead>
+                  <TableHead>Alamat Kirim Eksemplar</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Aksi</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {state.authorProfiles.map((author) => (
+                  <TableRow key={author.name}>
+                    <TableCell>
+                      <p className="font-medium">{author.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        NIK: {author.nik || "Belum diisi"}
+                      </p>
+                    </TableCell>
+                    <TableCell className="text-sm">
+                      {author.bankNumber ? (
+                        <>
+                          <p className="font-medium">
+                            {author.bankName} · {author.bankNumber}
+                          </p>
+                          <p className="text-xs text-muted-foreground">a.n. {author.bankHolder}</p>
+                        </>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">Belum diisi</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {author.shippingAddress.full}, {author.shippingAddress.kecamatan},{" "}
+                      {author.shippingAddress.kota}
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge
+                        status={author.bankVerified ? "Terverifikasi" : "Menunggu Review"}
+                      />
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {author.bankVerified ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-9"
+                          onClick={() => {
+                            verifyAuthorBank(author.name, false);
+                            toast.info(`Status verifikasi rekening ${author.name} dicabut.`);
+                          }}
+                        >
+                          Cabut verifikasi
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          className="h-9"
+                          disabled={!author.bankNumber}
+                          onClick={() => {
+                            verifyAuthorBank(author.name, true);
+                            toast.success(`Rekening ${author.name} terverifikasi`, {
+                              description: "Payout royalti penulis ini sekarang dapat ditransfer.",
+                            });
+                          }}
+                        >
+                          <ShieldCheck className="size-3.5" aria-hidden="true" /> Verifikasi
+                        </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </TabsContent>
+
+        {/* Tab Laporan (100% dihitung dari data real-time store) */}
         <TabsContent value="laporan" className="mt-5">
           <div className="grid gap-5 lg:grid-cols-2">
             <div className="border border-border bg-background p-5">
-              <h2 className="font-semibold">Arus kas November</h2>
+              <h2 className="font-semibold">Arus kas terverifikasi</h2>
               <dl className="mt-4 space-y-3 text-sm">
                 <div className="flex justify-between gap-3 border-b border-border pb-2.5">
-                  <dt className="text-muted-foreground">Masuk — jasa penerbitan (terverifikasi)</dt>
-                  <dd className="font-semibold">{formatRupiah(5280000)}</dd>
+                  <dt className="text-muted-foreground">Masuk — jasa penerbitan (lunas)</dt>
+                  <dd className="font-semibold">{formatRupiah(financeReport.jasaVerified)}</dd>
                 </div>
                 <div className="flex justify-between gap-3 border-b border-border pb-2.5">
-                  <dt className="text-muted-foreground">Masuk — buku cetak</dt>
-                  <dd className="font-semibold">{formatRupiah(227000)}</dd>
+                  <dt className="text-muted-foreground">Masuk — buku cetak (POD)</dt>
+                  <dd className="font-semibold">{formatRupiah(financeReport.cetakRevenue)}</dd>
                 </div>
                 <div className="flex justify-between gap-3 border-b border-border pb-2.5">
                   <dt className="text-muted-foreground">Masuk — buku digital</dt>
-                  <dd className="font-semibold">{formatRupiah(141000)}</dd>
+                  <dd className="font-semibold">{formatRupiah(financeReport.digitalRevenue)}</dd>
                 </div>
                 <div className="flex justify-between gap-3 border-b border-border pb-2.5 text-danger">
-                  <dt>Keluar — refund (1 order + 1 jasa)</dt>
-                  <dd className="font-semibold">−{formatRupiah(1600000)}</dd>
+                  <dt>Keluar — refund selesai</dt>
+                  <dd className="font-semibold">−{formatRupiah(financeReport.refundOut)}</dd>
                 </div>
                 <div className="flex justify-between gap-3 border-b border-border pb-2.5 text-danger">
-                  <dt>Keluar — payout royalti Okt</dt>
-                  <dd className="font-semibold">−{formatRupiah(120000)}</dd>
+                  <dt>Keluar — payout royalti dibayar</dt>
+                  <dd className="font-semibold">−{formatRupiah(financeReport.payoutOut)}</dd>
                 </div>
                 <div className="flex justify-between gap-3 text-base">
-                  <dt className="font-semibold">Net</dt>
-                  <dd className="font-semibold">{formatRupiah(3928000)}</dd>
+                  <dt className="font-semibold">Arus Kas Bersih (Net)</dt>
+                  <dd className="font-semibold">{formatRupiah(financeReport.netCash)}</dd>
                 </div>
               </dl>
             </div>
             <div className="space-y-5">
               <div className="border border-border bg-background p-5">
-                <h2 className="font-semibold">Pendapatan per lini</h2>
+                <h2 className="font-semibold">Liabilitas &amp; Pendapatan per Lini</h2>
                 <dl className="mt-4 space-y-3 text-sm">
                   <div className="flex justify-between gap-3 border-b border-border pb-2.5">
-                    <dt className="text-muted-foreground">
-                      Layanan penerbitan (invoice terverifikasi)
-                    </dt>
-                    <dd className="font-semibold">{formatRupiah(5280000)}</dd>
+                    <dt className="text-muted-foreground">Total pendapatan buku (tanpa ongkir)</dt>
+                    <dd className="font-semibold">
+                      {formatRupiah(financeReport.cetakRevenue + financeReport.digitalRevenue)}
+                    </dd>
                   </div>
                   <div className="flex justify-between gap-3 border-b border-border pb-2.5">
-                    <dt className="text-muted-foreground">Buku cetak (POD)</dt>
-                    <dd className="font-semibold">{formatRupiah(227000)}</dd>
+                    <dt className="text-muted-foreground">Hutang royalti aktif (liabilitas)</dt>
+                    <dd className="font-semibold text-warning">{formatRupiah(totalRoyaltyDebt)}</dd>
                   </div>
-                  <div className="flex justify-between gap-3 border-b border-border pb-2.5">
-                    <dt className="text-muted-foreground">Buku digital</dt>
-                    <dd className="font-semibold">{formatRupiah(141000)}</dd>
-                  </div>
-                  <p className="pt-2 text-xs leading-5 text-muted-foreground">
-                    Royalti dihitung dari harga jual per format setelah diskon; ongkir bukan basis
-                    royalti. Refund memicu storno di ledger.
-                  </p>
                 </dl>
               </div>
               <div className="grid gap-5 sm:grid-cols-2">
@@ -448,14 +675,15 @@ function FinancePage() {
                     {oldestVerification} jam
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Tertua dari {verificationQueue.length} bukti menunggu — SLA pemeriksaan 24 jam.
+                    Tertua dari {state.verifications.length} bukti menunggu (SLA 24 jam).
                   </p>
                 </div>
                 <div className="border border-border bg-background p-5">
-                  <h2 className="text-sm font-semibold">Refund rate</h2>
-                  <p className="mt-2 text-2xl font-semibold">≈ 14%</p>
+                  <h2 className="text-sm font-semibold">Refund rate order</h2>
+                  <p className="mt-2 text-2xl font-semibold">{financeReport.refundRate}%</p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    1 refund order dari 7 order terbayar November.
+                    {financeReport.refundedOrdersCount} refund dari {financeReport.paidOrdersCount}{" "}
+                    order pembaca terbayar.
                   </p>
                 </div>
               </div>
@@ -464,7 +692,7 @@ function FinancePage() {
         </TabsContent>
       </Tabs>
 
-      {/* Modal transfer & tandai dibayar */}
+      {/* Modal transfer payout & tandai dibayar */}
       <Dialog
         open={Boolean(transferTarget)}
         onOpenChange={(open) => !open && setTransferTarget(null)}
@@ -473,8 +701,8 @@ function FinancePage() {
           <DialogHeader>
             <DialogTitle>Transfer royalti</DialogTitle>
             <DialogDescription>
-              Transfer manual, upload bukti, lalu konfirmasi dua langkah sebelum status berubah
-              menjadi dibayar.
+              Transfer manual, upload bukti, lalu konfirmasi rekening sebelum menandai dibayar.
+              Entri ledger tipe payout otomatis dibuat.
             </DialogDescription>
           </DialogHeader>
           {transferTarget && (
@@ -482,14 +710,16 @@ function FinancePage() {
               <div className="border border-border bg-surface p-3.5">
                 <p className="font-semibold">{transferTarget.writer}</p>
                 <p className="mt-1 text-muted-foreground">{transferTarget.bank}</p>
-                <p className="mt-2 text-lg font-semibold">{formatRupiah(transferTarget.net)}</p>
+                <p className="mt-2 text-lg font-semibold">
+                  Netto: {formatRupiah(transferTarget.net)}
+                </p>
               </div>
               <div>
                 <Label htmlFor="payout-proof">Bukti transfer (JPG/PNG/PDF) — wajib</Label>
                 <input
                   id="payout-proof"
                   type="file"
-                  onChange={(event) => setTransferProof(Boolean(event.target.files?.[0]))}
+                  onChange={(event) => setTransferProofName(event.target.files?.[0]?.name ?? "")}
                   className="mt-1.5 w-full text-sm text-muted-foreground file:mr-3 file:h-10 file:border-0 file:bg-secondary file:px-4 file:text-sm file:font-medium"
                 />
               </div>
@@ -499,7 +729,7 @@ function FinancePage() {
                   onCheckedChange={(checked) => setRekeningChecked(checked === true)}
                 />
                 <span>
-                  Saya sudah mencocokkan rekening tujuan dengan rekap payout — nomor & atas nama
+                  Saya sudah mencocokkan rekening tujuan dengan rekap payout — nomor &amp; atas nama
                   sesuai tercatat.
                 </span>
               </label>
@@ -511,25 +741,27 @@ function FinancePage() {
             </Button>
             <Button
               className="h-11"
-              disabled={!transferProof || !rekeningChecked}
+              disabled={!transferProofName || !rekeningChecked}
               onClick={() => {
-                if (transferTarget) setPaidOut((current) => [...current, transferTarget.writer]);
+                if (transferTarget) {
+                  markPayoutPaid(transferTarget.id, transferProofName);
+                }
                 setTransferTarget(null);
-                setTransferProof(false);
+                setTransferProofName("");
                 setRekeningChecked(false);
                 toast.success("Payout ditandai dibayar", {
                   description:
-                    "Bukti transfer tersimpan — entri ledger tipe payout dibuat otomatis.",
+                    "Bukti tersimpan, entri ledger payout dibuat, dan hutang royalti otomatis berkurang.",
                 });
               }}
             >
-              Transfer & tandai dibayar
+              Transfer &amp; tandai dibayar
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* Modal roll-over */}
+      {/* Modal roll-over (STATUS = Rolled over, BUKAN Dibayar!) */}
       <Dialog
         open={Boolean(rolloverTarget)}
         onOpenChange={(open) => !open && setRolloverTarget(null)}
@@ -538,12 +770,12 @@ function FinancePage() {
           <DialogHeader>
             <DialogTitle>Roll-over payout</DialogTitle>
             <DialogDescription>
-              Saldo {rolloverTarget?.writer} ditunda ke periode berikutnya. Alasan wajib — tercatat
-              di audit.
+              Saldo {rolloverTarget?.writer} ditunda ke periode berikutnya (status berubah menjadi
+              &ldquo;Rolled over&rdquo;, saldo ledger tidak dipotong).
             </DialogDescription>
           </DialogHeader>
           <div>
-            <Label htmlFor="rollover-reason">Alasan roll-over</Label>
+            <Label htmlFor="rollover-reason">Alasan roll-over *</Label>
             <Textarea
               id="rollover-reason"
               value={rolloverReason}
@@ -560,15 +792,137 @@ function FinancePage() {
               className="h-11"
               disabled={!rolloverReason.trim()}
               onClick={() => {
-                if (rolloverTarget) setPaidOut((current) => [...current, rolloverTarget.writer]);
+                if (rolloverTarget) {
+                  markPayoutRolledOver(rolloverTarget.id, rolloverReason.trim());
+                }
                 setRolloverTarget(null);
                 setRolloverReason("");
                 toast.info("Roll-over dicatat", {
-                  description: "Saldo dibawa ke periode Des 2026.",
+                  description:
+                    "Status menjadi 'Rolled over' dan saldo tetap di ledger untuk periode berikutnya.",
                 });
               }}
             >
               Roll-over ke periode berikutnya
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal selesaikan refund + bukti transfer */}
+      <Dialog open={Boolean(refundTarget)} onOpenChange={(open) => !open && setRefundTarget(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Selesaikan refund {refundTarget?.code}</DialogTitle>
+            <DialogDescription>
+              Upload bukti transfer keluar untuk menandai refund selesai dan memperbarui arus kas.
+            </DialogDescription>
+          </DialogHeader>
+          {refundTarget && (
+            <div className="space-y-4 text-sm">
+              <div className="border border-border bg-surface p-3.5">
+                <p className="font-semibold">{refundTarget.entity}</p>
+                <p className="mt-1 text-lg font-semibold">{formatRupiah(refundTarget.amount)}</p>
+                {refundTarget.recipientBank && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Tujuan: {refundTarget.recipientBank}
+                  </p>
+                )}
+              </div>
+              <div>
+                <Label htmlFor="refund-proof-file">Bukti transfer refund (wajib)</Label>
+                <input
+                  id="refund-proof-file"
+                  type="file"
+                  onChange={(e) => setRefundProofName(e.target.files?.[0]?.name ?? "")}
+                  className="mt-1.5 w-full text-sm text-muted-foreground file:mr-3 file:h-10 file:border-0 file:bg-secondary file:px-4 file:text-sm file:font-medium"
+                />
+              </div>
+            </div>
+          )}
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="outline" className="h-11" onClick={() => setRefundTarget(null)}>
+              Batal
+            </Button>
+            <Button
+              className="h-11"
+              disabled={!refundProofName}
+              onClick={() => {
+                if (refundTarget) {
+                  completeRefund(refundTarget.code, refundProofName);
+                }
+                setRefundTarget(null);
+                toast.success("Refund selesai & bukti transfer tersimpan");
+              }}
+            >
+              <CheckCircle2 aria-hidden="true" /> Tandai refund selesai
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal penyesuaian manual ledger */}
+      <Dialog open={adjOpen} onOpenChange={setAdjOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Tambah penyesuaian ledger royalti</DialogTitle>
+            <DialogDescription>
+              Ledger bersifat append-only. Gunakan nilai positif (+) atau negatif (−) untuk koreksi.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="adj-writer">Penulis</Label>
+              <Select value={adjWriter} onValueChange={setAdjWriter}>
+                <SelectTrigger id="adj-writer" className="mt-1.5 h-11 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {allWriters.map((w) => (
+                    <SelectItem key={w} value={w}>
+                      {w}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="adj-amount">Nominal (boleh negatif, contoh: -10000 atau 25000)</Label>
+              <Input
+                id="adj-amount"
+                value={adjAmount}
+                onChange={(e) => setAdjAmount(e.target.value.replace(/[^-\d]/g, ""))}
+                placeholder="25000"
+                className="mt-1.5 h-11"
+              />
+            </div>
+            <div>
+              <Label htmlFor="adj-desc">Keterangan audit *</Label>
+              <Textarea
+                id="adj-desc"
+                value={adjDesc}
+                onChange={(e) => setAdjDesc(e.target.value)}
+                placeholder="Alasan penyesuaian saldo…"
+                className="mt-1.5 min-h-20"
+              />
+            </div>
+          </div>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="outline" className="h-11" onClick={() => setAdjOpen(false)}>
+              Batal
+            </Button>
+            <Button
+              className="h-11"
+              disabled={!adjDesc.trim() || !Number(adjAmount)}
+              onClick={() => {
+                addManualLedgerAdjustment(adjWriter, Number(adjAmount), adjDesc.trim());
+                setAdjOpen(false);
+                setAdjAmount("");
+                setAdjDesc("");
+                toast.success("Entri penyesuaian ditambahkan ke ledger");
+              }}
+            >
+              Simpan entri ledger
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -1,5 +1,5 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { FileText, Paperclip, Send } from "lucide-react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { FileText, Lock, Paperclip, Send } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 export type ThreadMsg = {
+  id?: string;
   role: "admin" | "penulis";
   time: string;
   text: string;
@@ -17,11 +18,15 @@ export function ThreadRevisi({
   messages,
   actorRole,
   label = "Diskusi revisi",
+  locked = false,
+  onSend,
   className,
 }: {
   messages: ThreadMsg[];
   actorRole: "admin" | "penulis";
   label?: string;
+  locked?: boolean;
+  onSend?: (text: string, file?: { name: string; size: string }) => void;
   className?: string;
 }) {
   const [thread, setThread] = useState<ThreadMsg[]>(messages);
@@ -29,35 +34,50 @@ export function ThreadRevisi({
   const [attachment, setAttachment] = useState<{ name: string; size: string } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    setThread(messages);
+  }, [messages]);
+
   const onPickFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
-    setAttachment({ name: file.name, size: `${(file.size / 1024).toFixed(0)} KB` });
+    setAttachment({ name: file.name, size: `${Math.max(1, Math.round(file.size / 1024))} KB` });
   };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const text = draft.trim();
-    if (!text) return;
-    setThread((current) => [
-      ...current,
-      { role: actorRole, time: "Baru saja", text, ...(attachment ? { file: attachment } : {}) },
-    ]);
+    if (!text || locked) return;
+    if (onSend) {
+      onSend(text, attachment ?? undefined);
+    } else {
+      setThread((current) => [
+        ...current,
+        { role: actorRole, time: "Baru saja", text, ...(attachment ? { file: attachment } : {}) },
+      ]);
+    }
     setDraft("");
     setAttachment(null);
     if (fileInput.current) fileInput.current.value = "";
-    toast.success("Pesan terkirim", { description: "Balasan akan muncul di thread tahap ini." });
+    toast.success("Pesan terkirim", { description: "Balasan tercatat di thread tahap ini." });
   };
 
   return (
     <div className={cn("border border-border bg-background", className)}>
-      <div className="border-b border-border px-4 py-3">
-        <h3 className="text-sm font-semibold">{label}</h3>
-        <p className="text-xs text-muted-foreground">
-          {actorRole === "penulis"
-            ? "Pesan admin tampil di kiri, balasan Anda di kanan."
-            : "Pesan penulis tampil di kanan, balasan admin di kiri."}
-        </p>
+      <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+        <div>
+          <h3 className="text-sm font-semibold">{label}</h3>
+          <p className="text-xs text-muted-foreground">
+            {actorRole === "penulis"
+              ? "Pesan admin tampil di kiri, balasan Anda di kanan."
+              : "Pesan penulis tampil di kanan, balasan admin di kiri."}
+          </p>
+        </div>
+        {locked && (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
+            <Lock className="size-3" aria-hidden="true" /> Tahap terkunci
+          </span>
+        )}
       </div>
       <div className="space-y-4 px-4 py-4">
         {thread.length === 0 && (
@@ -69,7 +89,7 @@ export function ThreadRevisi({
           const isActor = message.role === actorRole;
           return (
             <div
-              key={`${message.time}-${index}`}
+              key={message.id ?? `${message.time}-${index}`}
               className={cn("flex", isActor ? "justify-end" : "justify-start")}
             >
               <div
@@ -103,45 +123,47 @@ export function ThreadRevisi({
           );
         })}
       </div>
-      <form onSubmit={submit} className="border-t border-border p-4">
-        <Textarea
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          placeholder="Tulis komentar…"
-          className="min-h-20 resize-none"
-          aria-label="Tulis komentar revisi"
-        />
-        <div className="mt-3 flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2">
-            <input
-              ref={fileInput}
-              type="file"
-              className="hidden"
-              onChange={onPickFile}
-              aria-label="Lampirkan file"
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-11 shrink-0"
-              onClick={() => fileInput.current?.click()}
-            >
-              <Paperclip aria-hidden="true" /> Lampirkan
+      {!locked && (
+        <form onSubmit={submit} className="border-t border-border p-4">
+          <Textarea
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder="Tulis komentar…"
+            className="min-h-20 resize-none"
+            aria-label="Tulis komentar revisi"
+          />
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <input
+                ref={fileInput}
+                type="file"
+                className="hidden"
+                onChange={onPickFile}
+                aria-label="Lampirkan file"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-11 shrink-0"
+                onClick={() => fileInput.current?.click()}
+              >
+                <Paperclip aria-hidden="true" /> Lampirkan
+              </Button>
+              {attachment && (
+                <span className="inline-flex min-w-0 items-center gap-1.5 truncate rounded-md bg-info-soft px-2.5 py-1.5 text-xs text-info-foreground">
+                  <FileText className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{attachment.name}</span>
+                  <span className="shrink-0">· {attachment.size}</span>
+                </span>
+              )}
+            </div>
+            <Button type="submit" className="h-11 shrink-0" disabled={!draft.trim()}>
+              <Send aria-hidden="true" /> Kirim
             </Button>
-            {attachment && (
-              <span className="inline-flex min-w-0 items-center gap-1.5 truncate rounded-md bg-info-soft px-2.5 py-1.5 text-xs text-info-foreground">
-                <FileText className="size-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">{attachment.name}</span>
-                <span className="shrink-0">· {attachment.size}</span>
-              </span>
-            )}
           </div>
-          <Button type="submit" className="h-11 shrink-0" disabled={!draft.trim()}>
-            <Send aria-hidden="true" /> Kirim
-          </Button>
-        </div>
-      </form>
+        </form>
+      )}
     </div>
   );
 }

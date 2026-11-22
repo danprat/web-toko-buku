@@ -6,37 +6,62 @@ import { BookCard } from "@/components/book-card";
 import { StorefrontShell } from "@/components/storefront-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { books, formatRupiah, publishingPackages } from "@/lib/publishing-data";
+import {
+  getLowestActivePrice,
+  isBookPubliclyViewable,
+  isBookPurchasable,
+} from "@/lib/domain/state-machine";
+import { BOOK_CATEGORIES, formatRupiah } from "@/lib/publishing-data";
+import { useAppStore } from "@/lib/store/app-store";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Ruang Naskah — Buku & Penerbitan" },
+      { title: "Ruang Naskah — Toko Buku & Penerbitan Independen Indonesia" },
       {
         name: "description",
-        content: "Temukan bacaan baru atau terbitkan naskah Anda bersama Ruang Naskah.",
+        content:
+          "Jelajahi buku cetak print-on-demand dan e-book PDF/EPUB karya penulis independen Indonesia, atau terbitkan naskah Anda bersama Ruang Naskah lengkap dengan ISBN resmi Perpusnas RI dan royalti transparan.",
       },
-      { property: "og:title", content: "Ruang Naskah — Buku & Penerbitan" },
+      {
+        property: "og:title",
+        content: "Ruang Naskah — Toko Buku & Penerbitan Independen Indonesia",
+      },
       {
         property: "og:description",
-        content: "Temukan bacaan baru atau terbitkan naskah Anda bersama Ruang Naskah.",
+        content:
+          "Jelajahi buku cetak print-on-demand dan e-book PDF/EPUB karya penulis independen Indonesia, atau terbitkan naskah Anda bersama Ruang Naskah lengkap dengan ISBN resmi Perpusnas RI dan royalti transparan.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
+      {
+        name: "twitter:title",
+        content: "Ruang Naskah — Toko Buku & Penerbitan Independen Indonesia",
+      },
+      {
+        name: "twitter:description",
+        content:
+          "Buku cetak print-on-demand, e-book PDF/EPUB, dan layanan penerbitan independen dengan ISBN resmi Perpusnas RI.",
+      },
     ],
   }),
   component: HomePage,
 });
 
 function HomePage() {
+  const { state } = useAppStore();
   const [search, setSearch] = useState("");
   const navigate = useNavigate();
-  const visibleBooks = books.filter((book) =>
+
+  const publicBooks = state.books.filter(isBookPubliclyViewable);
+  const purchasableBooks = state.books.filter(isBookPurchasable);
+  const visibleBooks = publicBooks.filter((book) =>
     `${book.title} ${book.author} ${book.category}`.toLowerCase().includes(search.toLowerCase()),
   );
+  const featured = purchasableBooks.find((b) => b.slug === "fiksi-fajar") ?? purchasableBooks[0];
 
   return (
-    <StorefrontShell onSearch={setSearch}>
+    <StorefrontShell activePath="/" onSearch={setSearch}>
       <main>
         <section className="mx-auto grid max-w-7xl items-center gap-8 px-4 pb-14 pt-10 sm:px-6 sm:pb-20 sm:pt-14 lg:grid-cols-[1.05fr_0.95fr] lg:px-8 lg:py-16">
           <div className="max-w-2xl">
@@ -45,10 +70,10 @@ function HomePage() {
               className="gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium"
             >
               <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
-              Toko buku & penerbitan independen
+              Toko buku &amp; penerbitan independen
             </Badge>
             <h1 className="mt-6 text-4xl font-semibold leading-tight sm:text-5xl lg:text-6xl">
-              Ruang Naskah
+              {state.settings.brandName}
             </h1>
             <p className="mt-4 max-w-xl text-lg leading-8 text-muted-foreground sm:text-xl">
               Ruang untuk cerita tumbuh, diterbitkan dengan baik, dan menemukan pembacanya.
@@ -77,28 +102,32 @@ function HomePage() {
               </span>
             </div>
           </div>
-          <div className="relative mx-auto w-full max-w-xl">
-            <div className="absolute -left-2 top-8 h-4/5 w-4/5 rounded-xl bg-info-soft sm:-left-5" />
-            <Link
-              to="/buku/$slug"
-              params={{ slug: "fiksi-fajar" }}
-              className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              aria-label="Lihat detail Fiksi Fajar"
-            >
-              <img
-                src="/covers/fiksi-fajar.png"
-                alt="Ilustrasi sampul Fiksi Fajar, buku pilihan Ruang Naskah"
-                className="relative ml-auto aspect-[4/3] w-[88%] rounded-lg object-cover shadow-sm sm:aspect-[5/3]"
-              />
-              <div className="absolute bottom-4 left-0 max-w-[16rem] border border-border bg-background p-4 transition-colors hover:border-primary sm:bottom-8 sm:left-2">
-                <span className="text-xs font-semibold uppercase text-primary">
-                  Cerita pilihan bulan ini
-                </span>
-                <p className="mt-1 font-semibold">Fiksi Fajar</p>
-                <p className="text-sm text-muted-foreground">Nadia Pramesti · mulai Rp89.000</p>
-              </div>
-            </Link>
-          </div>
+          {featured && (
+            <div className="relative mx-auto w-full max-w-xl">
+              <div className="absolute -left-2 top-8 h-4/5 w-4/5 rounded-xl bg-info-soft sm:-left-5" />
+              <Link
+                to="/buku/$slug"
+                params={{ slug: featured.slug }}
+                className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label={`Lihat detail ${featured.title}`}
+              >
+                <img
+                  src={featured.cover}
+                  alt={`Ilustrasi sampul ${featured.title}, buku pilihan ${state.settings.brandName}`}
+                  className="relative ml-auto aspect-[4/3] w-[88%] rounded-lg object-cover shadow-sm sm:aspect-[5/3]"
+                />
+                <div className="absolute bottom-4 left-0 max-w-[16rem] border border-border bg-background p-4 transition-colors hover:border-primary sm:bottom-8 sm:left-2">
+                  <span className="text-xs font-semibold uppercase text-primary">
+                    Cerita pilihan bulan ini
+                  </span>
+                  <p className="mt-1 font-semibold">{featured.title}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {featured.author} · mulai {formatRupiah(getLowestActivePrice(featured))}
+                  </p>
+                </div>
+              </Link>
+            </div>
+          )}
         </section>
 
         <section className="border-y border-border bg-surface">
@@ -120,7 +149,7 @@ function HomePage() {
               </Button>
             </div>
             <div className="mt-7 grid gap-4 md:grid-cols-3">
-              {publishingPackages.map((plan) => (
+              {state.settings.packages.map((plan) => (
                 <article
                   key={plan.name}
                   className={`relative border bg-background p-5 sm:p-6 ${plan.popular ? "border-primary" : "border-border"}`}
@@ -132,12 +161,13 @@ function HomePage() {
                     {plan.description}
                   </p>
                   <div className="mt-4 flex items-center justify-between border-t border-border pt-4 text-sm">
-                    <span>{plan.features[plan.features.length - 1]}</span>
+                    <span>Termasuk {plan.exemplarCopies} eksemplar cetak</span>
                     <Link
-                      to="/jasa-penerbitan"
+                      to="/penulis/pengajuan"
+                      search={{ paket: plan.name }}
                       className="font-semibold text-primary hover:underline"
                     >
-                      Detail
+                      Pilih
                     </Link>
                   </div>
                 </article>
@@ -163,7 +193,7 @@ function HomePage() {
           {visibleBooks.length ? (
             <div className="mt-7 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-4">
               {visibleBooks.map((book) => (
-                <BookCard key={book.title} book={book} />
+                <BookCard key={book.slug} book={book} />
               ))}
             </div>
           ) : (
@@ -223,19 +253,17 @@ function HomePage() {
             </span>
           </div>
           <div className="mt-6 flex flex-wrap gap-2">
-            {["Fiksi", "Nonfiksi", "Puisi", "Pengembangan diri", "Anak & keluarga"].map(
-              (category) => (
-                <Button
-                  key={category}
-                  type="button"
-                  variant="outline"
-                  className="h-10 rounded-full"
-                  onClick={() => navigate({ to: "/katalog", search: { kategori: category } })}
-                >
-                  {category}
-                </Button>
-              ),
-            )}
+            {BOOK_CATEGORIES.map((category) => (
+              <Button
+                key={category}
+                type="button"
+                variant="outline"
+                className="h-10 rounded-full"
+                onClick={() => navigate({ to: "/katalog", search: { kategori: category } })}
+              >
+                {category}
+              </Button>
+            ))}
           </div>
         </section>
       </main>

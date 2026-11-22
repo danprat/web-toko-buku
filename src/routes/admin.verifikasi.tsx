@@ -17,8 +17,9 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { verificationQueue, type VerificationItem } from "@/lib/admin-data";
+import type { VerificationItem } from "@/lib/admin-data";
 import { formatRupiah } from "@/lib/publishing-data";
+import { useAppStore } from "@/lib/store/app-store";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/verifikasi")({
@@ -35,61 +36,63 @@ export const Route = createFileRoute("/admin/verifikasi")({
   component: VerificationPage,
 });
 
-const jenisFilters = ["Semua", "Jasa", "Order"];
+const jenisFilters = ["Semua", "Jasa", "Order", "Tambahan"];
 const umurFilters = ["Semua umur", "≤ 24 jam", "> 24 jam"];
 
 function VerificationPage() {
+  const { state, verifyPayment, rejectPayment } = useAppStore();
   const [jenis, setJenis] = useState("Semua");
   const [umur, setUmur] = useState("Semua umur");
-  const [selected, setSelected] = useState<VerificationItem | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
-  const [cleared, setCleared] = useState<string[]>([]);
-  const [rejects, setRejects] = useState<Record<string, number>>({});
 
-  const queue = verificationQueue.filter(
+  const queue = state.verifications.filter(
     (item) =>
-      !cleared.includes(item.id) &&
       (jenis === "Semua" || item.jenis === jenis) &&
       (umur === "Semua umur" || (umur === "≤ 24 jam" ? item.ageHours <= 24 : item.ageHours > 24)),
   );
 
-  const approve = (item: VerificationItem) => {
-    setCleared((current) => [...current, item.id]);
-    setSelected(null);
+  const selected: VerificationItem | null =
+    state.verifications.find((v) => v.id === selectedId) ?? null;
+
+  const handleApprove = (item: VerificationItem) => {
+    verifyPayment(item.id);
+    setSelectedId(null);
     setConfirmOpen(false);
     toast.success("Transfer terverifikasi", {
       description:
         item.jenis === "Jasa"
-          ? "Proyek masuk kurasi — penulis mendapat notifikasi."
-          : "Order lunas — item digital aktif, fisik masuk antrian cetak.",
+          ? "Proyek otomatis masuk tahap Kurasi & penulis dinotifikasi."
+          : item.jenis === "Tambahan"
+            ? "Invoice perubahan scope lunas — tahap produksi terkait dibuka kembali."
+            : "Order lunas — lisensi digital aktif, royalti tercatat di ledger, fisik masuk antrean POD.",
     });
   };
 
-  const reject = (item: VerificationItem) => {
+  const handleReject = (item: VerificationItem) => {
     if (!rejectReason.trim()) return;
-    const attempt = (rejects[item.id] ?? 0) + 1;
-    setSelected(null);
+    const { voided, attempt } = rejectPayment(item.id, rejectReason.trim());
+    setSelectedId(null);
     setRejectOpen(false);
     setRejectReason("");
-    if (attempt >= 2) {
-      setCleared((current) => [...current, item.id]);
-      toast.error("Ditolak 2× — tagihan di-void", {
-        description: `${item.invoiceCode} batal. ${item.pihak} harus membuat pesanan/pengajuan baru.`,
+    if (voided) {
+      toast.error(`Ditolak ${attempt}/2 — tagihan di-void`, {
+        description: `${item.invoiceCode} dibatalkan. ${item.pihak} harus membuat pesanan/pengajuan baru.`,
       });
       return;
     }
-    setRejects((current) => ({ ...current, [item.id]: attempt }));
-    toast.error(`Bukti ditolak (${attempt}/2)`, {
-      description: `Catatan dikirim ke ${item.pihak}: "${rejectReason.trim()}" — pengguna dapat upload ulang.`,
+    toast.error(`Bukti ditolak (${attempt}/2) — keluar dari antrean`, {
+      description: `Status dikembalikan ke ${item.pihak} dengan grace +24 jam untuk upload ulang bukti.`,
     });
   };
 
   return (
     <AdminShell title="Verifikasi Pembayaran">
       <p className="text-sm text-muted-foreground">
-        Antrean gabungan invoice jasa & order toko. Verifikasi maksimal 24 jam sejak upload.
+        Antrean gabungan invoice jasa, perubahan scope, &amp; order toko. Reject ke-1 mengembalikan
+        ke user (+24 jam grace); reject ke-2 mem-void tagihan.
       </p>
 
       <div className="mt-5 flex flex-wrap gap-2" aria-label="Filter antrean">
@@ -124,20 +127,21 @@ function VerificationPage() {
         <EmptyState
           className="mt-6"
           icon={Clock3}
-          title="Antrean kosong"
+          title="Antrean verifikasi kosong"
           description="Tidak ada bukti transfer yang menunggu verifikasi dengan filter ini."
           action={
-            <Button
-              variant="outline"
-              className="h-11"
-              onClick={() => {
-                setJenis("Semua");
-                setUmur("Semua umur");
-                setCleared([]);
-              }}
-            >
-              Reset tampilan
-            </Button>
+            jenis !== "Semua" || umur !== "Semua umur" ? (
+              <Button
+                variant="outline"
+                className="h-11"
+                onClick={() => {
+                  setJenis("Semua");
+                  setUmur("Semua umur");
+                }}
+              >
+                Reset filter
+              </Button>
+            ) : undefined
           }
         />
       ) : (
@@ -164,7 +168,7 @@ function VerificationPage() {
                   <td className="px-4 py-2">
                     <StatusBadge
                       status={item.jenis}
-                      tone={item.jenis === "Jasa" ? "info" : "neutral"}
+                      tone={item.jenis === "Order" ? "neutral" : "info"}
                     />
                   </td>
                   <td className="px-4 py-2 font-medium">{item.invoiceCode}</td>
@@ -189,14 +193,14 @@ function VerificationPage() {
                     >
                       {item.ageHours} jam
                     </span>
-                    {(rejects[item.id] ?? item.rejectCount) > 0 && (
+                    {item.rejectCount > 0 && (
                       <span className="ml-1.5 rounded-full bg-danger/10 px-2.5 py-1 text-xs font-semibold text-danger">
-                        Reject {rejects[item.id] ?? item.rejectCount}/2
+                        Reject {item.rejectCount}/2
                       </span>
                     )}
                   </td>
                   <td className="px-4 py-2 text-right">
-                    <Button size="sm" className="h-9" onClick={() => setSelected(item)}>
+                    <Button size="sm" className="h-9" onClick={() => setSelectedId(item.id)}>
                       Periksa
                     </Button>
                   </td>
@@ -208,15 +212,19 @@ function VerificationPage() {
       )}
 
       {/* Detail verifikasi */}
-      <Dialog open={Boolean(selected)} onOpenChange={(open) => !open && setSelected(null)}>
+      <Dialog open={Boolean(selected)} onOpenChange={(open) => !open && setSelectedId(null)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           {selected && (
             <>
               <DialogHeader>
                 <DialogTitle>Verifikasi {selected.invoiceCode}</DialogTitle>
                 <DialogDescription>
-                  {selected.jenis === "Jasa" ? "Invoice paket penerbitan" : "Pesanan toko"} —
-                  cocokkan nominal, bank asal/tujuan, dan nama pengirim.
+                  {selected.jenis === "Order"
+                    ? "Pesanan toko"
+                    : selected.jenis === "Tambahan"
+                      ? "Invoice tambahan perubahan scope"
+                      : "Invoice paket penerbitan"}{" "}
+                  — cocokkan nominal, bank asal/tujuan, dan nama pengirim.
                 </DialogDescription>
               </DialogHeader>
 
@@ -273,34 +281,35 @@ function VerificationPage() {
                       {selected.senderNote || "—"}
                     </dd>
                   </div>
-                  {(rejects[selected.id] ?? selected.rejectCount) > 0 && (
+                  {selected.rejectCount > 0 && (
                     <p className="rounded-md bg-danger/10 p-3 text-sm leading-6 text-danger">
-                      Sudah ditolak {rejects[selected.id] ?? selected.rejectCount}/2×. Penolakan
-                      berikutnya mem-void tagihan — pengguna harus buat pesanan/pengajuan baru.
+                      Sudah ditolak {selected.rejectCount}/2×. Penolakan berikutnya langsung
+                      mem-void tagihan — pengguna harus buat pesanan/pengajuan baru.
                     </p>
                   )}
                   {selected.reported !== selected.expected && (
                     <p className="rounded-md bg-warning/10 p-3 text-sm leading-6 text-warning">
                       Selisih {formatRupiah(Math.abs(selected.expected - selected.reported))}{" "}
-                      terhadap tagihan. Nominal harus sama persis — tolak dengan instruksi bila
-                      bukan kesalahan input.
+                      terhadap tagihan. Nominal harus sama persis.
                     </p>
                   )}
                   {selected.jenis === "Order" ? (
                     <Link
                       to="/admin/pesanan/$kode"
-                      params={{ kode: selected.reference }}
+                      params={{ kode: selected.reference.toUpperCase() }}
+                      onClick={() => setSelectedId(null)}
                       className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
                     >
-                      Buka detail order terkait
+                      Buka detail order {selected.reference.toUpperCase()}
                     </Link>
                   ) : (
                     <Link
                       to="/admin/proyek/$id"
-                      params={{ id: selected.reference }}
+                      params={{ id: selected.reference.toLowerCase() }}
+                      onClick={() => setSelectedId(null)}
                       className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
                     >
-                      Buka detail proyek terkait
+                      Buka detail proyek {selected.reference.toUpperCase()}
                     </Link>
                   )}
                 </dl>
@@ -312,7 +321,7 @@ function VerificationPage() {
                   className="h-12 border-danger/40 text-danger hover:bg-danger/10"
                   onClick={() => setRejectOpen(true)}
                 >
-                  Tolak
+                  Tolak ({selected.rejectCount + 1}/2)
                 </Button>
                 <Button
                   className="h-12"
@@ -338,7 +347,7 @@ function VerificationPage() {
           <DialogHeader>
             <DialogTitle>Verifikasi pembayaran</DialogTitle>
             <DialogDescription>
-              Aksi ini membuat tagihan lunas dan melanjutkan workflow — tidak bisa dibatalkan.
+              Aksi ini membuat tagihan lunas dan langsung memajukan workflow terkait.
             </DialogDescription>
           </DialogHeader>
           {selected && (
@@ -355,8 +364,10 @@ function VerificationPage() {
                 <dt className="text-muted-foreground">Konsekuensi</dt>
                 <dd className="text-right">
                   {selected.jenis === "Jasa"
-                    ? "Proyek masuk kurasi"
-                    : "Item digital aktif, fisik masuk antrian cetak"}
+                    ? "Proyek masuk Kurasi"
+                    : selected.jenis === "Tambahan"
+                      ? "Tahap produksi dibuka kembali"
+                      : "Lisensi digital aktif, royalti tercatat, fisik masuk POD"}
                 </dd>
               </div>
             </dl>
@@ -365,7 +376,7 @@ function VerificationPage() {
             <Button variant="outline" className="h-11" onClick={() => setConfirmOpen(false)}>
               Batal
             </Button>
-            <Button className="h-11" onClick={() => selected && approve(selected)}>
+            <Button className="h-11" onClick={() => selected && handleApprove(selected)}>
               Ya, verifikasi
             </Button>
           </DialogFooter>
@@ -376,9 +387,13 @@ function VerificationPage() {
       <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Tolak bukti transfer</DialogTitle>
+            <DialogTitle>
+              Tolak bukti transfer ({selected ? selected.rejectCount + 1 : 1}/2)
+            </DialogTitle>
             <DialogDescription>
-              Alasan wajib diisi — catatan dikirim ke pengguna agar dapat upload ulang.
+              {selected && selected.rejectCount + 1 >= 2
+                ? "Penolakan ke-2 ini akan langsung mem-void tagihan."
+                : "Alasan wajib diisi — dikirim ke pengguna dengan perpanjangan grace +24 jam untuk upload ulang."}
             </DialogDescription>
           </DialogHeader>
           <div>
@@ -387,7 +402,7 @@ function VerificationPage() {
               id="reject-reason"
               value={rejectReason}
               onChange={(event) => setRejectReason(event.target.value)}
-              placeholder="Contoh: nominal pada struk tidak sesuai tagihan."
+              placeholder="Contoh: nominal pada struk kurang Rp13.000 dari tagihan."
               className="mt-1.5 min-h-24"
             />
           </div>
@@ -398,9 +413,9 @@ function VerificationPage() {
             <Button
               className="h-11 bg-danger text-white hover:bg-danger/90"
               disabled={!rejectReason.trim()}
-              onClick={() => selected && reject(selected)}
+              onClick={() => selected && handleReject(selected)}
             >
-              Tolak bukti
+              {selected && selected.rejectCount + 1 >= 2 ? "Tolak & Void Tagihan" : "Tolak bukti"}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -6,8 +6,9 @@ import { AdminShell } from "@/components/admin-shell";
 import { EmptyState } from "@/components/empty-state";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { authorProjects, projectStatusLabel } from "@/lib/author-data";
+import { projectStatusLabel, type AuthorProject } from "@/lib/author-data";
 import { formatRupiah } from "@/lib/publishing-data";
+import { useAppStore } from "@/lib/store/app-store";
 
 export const Route = createFileRoute("/admin/proyek/")({
   head: () => ({
@@ -26,28 +27,34 @@ export const Route = createFileRoute("/admin/proyek/")({
 const statusFilters = [
   "Butuh aksi",
   "Semua",
+  "Draft",
   "Menunggu Verifikasi",
   "Kurasi",
   "Produksi",
-  "Siap Terbit",
   "ISBN",
+  "Siap Terbit",
   "Terbit",
   "Ditolak",
+  "Dibatalkan",
 ];
 
-function needsAdminAction(project: (typeof authorProjects)[number]) {
+function needsAdminAction(project: AuthorProject) {
   return (
-    ["menunggu_verifikasi", "kurasi"].includes(project.status) ||
-    (["editing", "layout_cover", "proof_cetak"].includes(project.status) && !project.activeResult)
+    project.status === "kurasi" ||
+    project.status === "siap_terbit" ||
+    (["editing", "layout_cover", "proof_cetak"].includes(project.status) &&
+      project.stageStatus !== "menunggu_approval")
   );
 }
 
-function matchFilter(project: (typeof authorProjects)[number], filter: string) {
+function matchFilter(project: AuthorProject, filter: string) {
   switch (filter) {
     case "Semua":
       return true;
     case "Butuh aksi":
       return needsAdminAction(project);
+    case "Draft":
+      return project.status === "draft";
     case "Menunggu Verifikasi":
       return project.status === "menunggu_verifikasi";
     case "Kurasi":
@@ -62,20 +69,24 @@ function matchFilter(project: (typeof authorProjects)[number], filter: string) {
       return project.status === "terbit";
     case "Ditolak":
       return project.status === "ditolak_refund";
+    case "Dibatalkan":
+      return project.status === "dibatalkan";
     default:
       return true;
   }
 }
 
 function AdminProjectsPage() {
+  const { state } = useAppStore();
   const [filter, setFilter] = useState("Butuh aksi");
-  const projects = authorProjects.filter((project) => matchFilter(project, filter));
+  const projects = state.projects.filter((project) => matchFilter(project, filter));
 
   return (
     <AdminShell title="Proyek">
       <p className="text-sm text-muted-foreground">
-        Kurasi & produksi naskah. Filter default "Butuh aksi" = pekerjaan yang memblokir tahap
-        berikutnya.
+        Kurasi &amp; produksi naskah. Filter default &ldquo;Butuh aksi&rdquo; hanya menampilkan
+        pekerjaan yang saat ini menunggu tindakan admin (tidak tumpang tindih dengan Verifikasi
+        Pembayaran).
       </p>
 
       <div className="mt-5 flex flex-wrap gap-2" aria-label="Filter status proyek">
@@ -98,7 +109,7 @@ function AdminProjectsPage() {
           className="mt-6"
           icon={ArrowRight}
           title="Tidak ada proyek untuk filter ini"
-          description="Coba filter lain — proyek baru muncul saat penulis menyelesaikan pembayaran."
+          description="Coba filter lain — proyek baru muncul saat penulis mengajukan naskah."
           action={
             <Button variant="outline" className="h-11" onClick={() => setFilter("Semua")}>
               Tampilkan semua

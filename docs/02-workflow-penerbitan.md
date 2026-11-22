@@ -37,9 +37,10 @@ Status proyek disimpan di `proyek_buku.status`. Approval per tahap hidup di `tah
 stateDiagram-v2
   [*] --> draft: pengajuan dibuat
   draft --> menunggu_verifikasi: bukti transfer diupload
-  draft --> dibatalkan: lewat batas waktu
+  draft --> dibatalkan: lewat batas waktu / batal penulis
   menunggu_verifikasi --> kurasi: admin verifikasi transfer
-  menunggu_verifikasi --> dibatalkan: ditolak/kadaluarsa
+  menunggu_verifikasi --> draft: ditolak 1/2 (upload ulang + grace 24 jam)
+  menunggu_verifikasi --> dibatalkan: ditolak 2/2 (void) / kadaluarsa
   kurasi --> editing: diterima
   kurasi --> ditolak_refund: tidak layak terbit
   editing --> layout_cover: approval naskah OK
@@ -79,7 +80,8 @@ stateDiagram-v2
 ### 3.2 Verifikasi pembayaran (Admin)
 
 - Masuk antrean **Verifikasi Pembayaran** (sama dengan antrean order toko — lihat `04-workflow-keuangan.md`).
-- Admin cocokkan: nominal, bank asal/tujuan, nama pengirim. Approve → proyek `kurasi`. Reject → penulis diminta upload ulang dengan catatan alasan.
+- Admin cocokkan: nominal, bank asal/tujuan, nama pengirim. Approve → proyek `kurasi`.
+- Reject ke-1 → status kembali ke `draft`, batas waktu diperpanjang otomatis minimal +24 jam (grace period), dan penulis diminta upload ulang dengan catatan alasan. Reject ke-2 → invoice `void` & proyek `dibatalkan`.
 - Invoice kadaluarsa → proyek `dibatalkan` otomatis (job harian).
 
 ### 3.3 Kurasi (Admin)
@@ -129,12 +131,13 @@ Setelah approve: tahap `Editing` = `disetujui`, tahap `Layout & Cover` dibuat, p
 
 Sub-langkah yang dilacak sebagai checklist di tahap `isbn`:
 
-1. Berkas siap-cetak final + metadata (judul, penulis, kategori, halaman, dimensi).
-2. **Pengajuan e-ISBN** via Perpustakaan Nasional RI (di luar sistem; sistem mencatat status & tanggal).
+1. Berkas siap-cetak final + metadata (judul, penulis, penerbit, kategori, halaman, dimensi).
+2. **Halaman produk pra-terbit (`/buku/<slug>`)** dibuat otomatis dengan status `pra_terbit` (_Dalam Pengajuan ISBN — Segera Terbit_): dapat diakses publik tanpa login oleh verifikator Perpusnas RI, tombol pembelian terkunci sampai ISBN terbit, dan `slug` dikunci permanen agar tautan tidak patah saat terbit.
+3. **Pengajuan e-ISBN / ISBN cetak** via Perpustakaan Nasional RI (`isbn.perpusnas.go.id`) dengan melampirkan URL `/buku/<slug>` yang disalin dari modul `/admin/isbn`.
    - **ISBN cetak** dan **ISBN digital (PDF/EPUB)** diajukan terpisah → dua nomor.
-3. ISBN terbit → catat nomor per format (field `isbn_cetak`, `isbn_digital`).
-4. **Kewajiban penyerahan eksemplar** ke Perpusnas (sesuai regulasi) — checklist reminder, bukti disimpan.
-5. Opsional: HAKI/cipta (bisa dijual sebagai add-on).
+4. ISBN terbit → catat nomor per format (disimpan per `format_buku.isbn`, mendukung e-ISBN berbeda untuk PDF/EPUB atau format cetak-only).
+5. **Kewajiban penyerahan eksemplar (KCKR)** ke Perpusnas — dicatat sebagai checklist kepatuhan **pasca-terbit** (tidak memblokir transisi `isbn → siap_terbit` karena eksemplar fisik baru dicetak setelah ISBN keluar).
+6. Opsional: HAKI/cipta (bisa dijual sebagai add-on).
 
 SLA default: mengikuti e-ISBN (bervariasi, umumnya 2–4 minggu) — tampilkan estimasi ke penulis, bukan janji.
 
@@ -157,7 +160,7 @@ Halaman **Siap Terbit** mengunci admin melakukan:
 ## 4. Aturan revisi (unlimited per tahap)
 
 1. **Satu round revisi** = penulis mengajukan (komentar + opsional file penandaan) → admin mengerjakan → admin upload hasil revisi → penulis menilai lagi. Jumlah round tidak dibatasi **selama tahap masih aktif**.
-2. **Ruang lingkup revisi** = perubahan atas hasil tahap tersebut. Contoh: revisi editing boleh menyentuh isi naskah; revisi cover boleh menyentuh desain cover. Ganti judul buku atau isi 30% naskah saat tahap cover = **perubahan scope**, ditangani komersial (tawaran add-on atau pengulangan tahap berbayar).
+2. **Ruang lingkup revisi** = perubahan atas hasil tahap tersebut. Contoh: revisi editing boleh menyentuh isi naskah; revisi cover boleh menyentuh desain cover. Ganti judul buku atau isi 30% naskah saat tahap cover = **perubahan scope**, ditangani komersial: admin menerbitkan **invoice tambahan** (`proyek_buku 1:N invoice`) → penulis bayar & upload bukti → setelah terverifikasi, tahap terkait dibuka kembali (`reopen`) untuk round revisi berbayar.
 3. **Tahap terkunci setelah approve** — tombol approve menampilkan konfirmasi eksplisit: _"Setelah disetujui, perubahan pada [naskah/cover/proof] memerlukan biaya tambahan."_
 4. Semua round revisi tercatat sebagai thread per tahap (siapa bilang apa, kapan, file apa) — bahan bukti bila ada sengketa.
 

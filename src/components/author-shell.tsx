@@ -1,61 +1,61 @@
 import { useState, type ReactNode } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { Bell, BookOpenCheck, FileText, Megaphone, PenLine } from "lucide-react";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { Bell, BookOpenCheck, FileText, PenLine } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { authorProjects } from "@/lib/author-data";
+import { useAppStore } from "@/lib/store/app-store";
 import { cn } from "@/lib/utils";
 
 const navItems = [
-  { to: "/penulis", label: "Ringkasan", match: "/penulis" },
-  { to: "/penulis", label: "Proyek Saya", hash: "proyek-saya", match: "proyek-saya" },
-  { to: "/penulis", label: "Notifikasi", hash: "notifikasi", match: "notifikasi" },
-  { to: "/penulis/royalti", label: "Royalti", match: "/penulis/royalti" },
-  { to: "/penulis/profil", label: "Profil & Rekening", match: "/penulis/profil" },
+  { to: "/penulis", label: "Ringkasan", match: "/penulis", exact: true },
+  { to: "/penulis", label: "Proyek Saya", hash: "proyek-saya", match: "proyek-saya", exact: false },
+  { to: "/penulis", label: "Notifikasi", hash: "notifikasi", match: "notifikasi", exact: false },
+  { to: "/penulis/royalti", label: "Royalti", match: "/penulis/royalti", exact: false },
+  { to: "/penulis/profil", label: "Profil & Rekening", match: "/penulis/profil", exact: false },
 ];
-
-const notifications = [
-  {
-    icon: PenLine,
-    title: "Rumah Angin menunggu persetujuan Anda",
-    detail: "Hasil editing round 2 siap ditinjau — tim produksi menunggu keputusan Anda.",
-    to: "/penulis/proyek/prj-2026-014",
-    unread: true,
-  },
-  {
-    icon: Megaphone,
-    title: "ISBN Kota di Balik Hujan tercatat",
-    detail: "ISBN cetak 978-623-8811-02-4 · digital 978-623-8811-03-1 — buku terbit 30 Okt.",
-    to: "/penulis/proyek/prj-2026-006",
-    unread: false,
-  },
-  {
-    icon: FileText,
-    title: "Eksemplar cetak dalam perjalanan",
-    detail: "5 eksemplar dikirim via JNE 8812003456.",
-    to: "/penulis",
-    unread: false,
-  },
-];
-
-const waitingApproval = authorProjects.filter((project) =>
-  ["editing", "layout_cover", "proof_cetak"].includes(project.status),
-).length;
 
 export function AuthorShell({
   children,
-  activePath = "/penulis",
+  activePath,
   title = "Ringkasan",
 }: {
   children: ReactNode;
   activePath?: string;
   title?: string;
 }) {
-  const [notifOpen, setNotifOpen] = useState(false);
+  const { state, markNotificationRead } = useAppStore();
+  const location = useLocation();
   const navigate = useNavigate();
+  const [notifOpen, setNotifOpen] = useState(false);
 
-  const isItemActive = (item: (typeof navItems)[number]) =>
-    item.match.startsWith("/") ? activePath === item.match : activePath.includes(item.match);
+  const currentPath = activePath ?? location.pathname;
+  const currentHash = location.hash?.replace(/^#/, "") ?? "";
+
+  const myProjects = state.projects.filter(
+    (project) => project.writer.name === state.activeAuthorName,
+  );
+  const waitingApproval = myProjects.filter(
+    (project) =>
+      ["editing", "layout_cover", "proof_cetak"].includes(project.status) &&
+      project.stageStatus === "menunggu_approval" &&
+      Boolean(project.activeResult),
+  ).length;
+
+  const myNotifications = state.notifications.filter(
+    (n) => n.audience === "penulis" && n.recipientName === state.activeAuthorName,
+  );
+  const unreadCount = myNotifications.filter((n) => n.unread).length;
+  const badgeCount = Math.max(waitingApproval, unreadCount);
+
+  const isItemActive = (item: (typeof navItems)[number]) => {
+    if (item.hash) {
+      return currentPath === "/penulis" && currentHash === item.hash;
+    }
+    if (item.exact) {
+      return (currentPath === "/penulis" || currentPath === "/penulis/") && !currentHash;
+    }
+    return currentPath.startsWith(item.match);
+  };
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -64,14 +64,14 @@ export function AuthorShell({
           <Link
             to="/"
             className="flex shrink-0 items-center gap-2.5"
-            aria-label="Ruang Naskah, beranda"
+            aria-label={`${state.settings.brandName}, beranda`}
           >
             <span className="grid size-10 place-items-center rounded-lg bg-primary text-primary-foreground">
               <BookOpenCheck className="size-5" aria-hidden="true" />
             </span>
             <span>
               <span className="block text-sm font-semibold leading-tight">Ruang Penulis</span>
-              <span className="block text-xs text-muted-foreground">Nadia Pramesti</span>
+              <span className="block text-xs text-muted-foreground">{state.activeAuthorName}</span>
             </span>
           </Link>
           <Button asChild variant="ghost" size="sm" className="ml-auto h-10 text-muted-foreground">
@@ -82,50 +82,55 @@ export function AuthorShell({
               type="button"
               variant="ghost"
               size="icon"
-              className="size-11"
-              aria-label={`Notifikasi${waitingApproval ? `, ${waitingApproval} perlu persetujuan Anda` : ""}`}
+              className="relative size-11"
+              aria-label={`Notifikasi${badgeCount ? `, ${badgeCount} belum dibaca atau butuh persetujuan` : ""}`}
               aria-expanded={notifOpen}
               onClick={() => setNotifOpen((open) => !open)}
             >
               <Bell aria-hidden="true" />
-              {waitingApproval > 0 && (
+              {badgeCount > 0 && (
                 <span className="absolute right-1.5 top-1.5 grid size-4.5 place-items-center rounded-full bg-warning text-[10px] font-bold text-white">
-                  {waitingApproval}
+                  {badgeCount}
                 </span>
               )}
             </Button>
             {notifOpen && (
               <div className="absolute right-0 top-12 z-50 w-[min(22rem,calc(100vw-2rem))] border border-border bg-popover p-2 shadow-lg">
                 <p className="px-3 py-2 text-xs font-semibold uppercase text-muted-foreground">
-                  Notifikasi
+                  Notifikasi ({myNotifications.length})
                 </p>
-                {notifications.map((item) => (
-                  <button
-                    key={item.title}
-                    type="button"
-                    onClick={() => {
-                      setNotifOpen(false);
-                      navigate({ to: item.to });
-                    }}
-                    className="flex w-full gap-3 rounded-md px-3 py-2.5 text-left hover:bg-accent"
-                  >
-                    <item.icon
-                      className={cn(
-                        "mt-0.5 size-4 shrink-0",
-                        item.unread ? "text-warning" : "text-muted-foreground",
-                      )}
-                      aria-hidden="true"
-                    />
-                    <span>
-                      <span className={cn("block text-sm", item.unread && "font-semibold")}>
-                        {item.title}
+                {myNotifications.length === 0 ? (
+                  <p className="px-3 py-4 text-sm text-muted-foreground">Belum ada notifikasi.</p>
+                ) : (
+                  myNotifications.slice(0, 6).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        markNotificationRead(item.id);
+                        setNotifOpen(false);
+                        navigate({ to: item.to });
+                      }}
+                      className="flex w-full gap-3 rounded-md px-3 py-2.5 text-left hover:bg-accent"
+                    >
+                      <FileText
+                        className={cn(
+                          "mt-0.5 size-4 shrink-0",
+                          item.unread ? "text-warning" : "text-muted-foreground",
+                        )}
+                        aria-hidden="true"
+                      />
+                      <span>
+                        <span className={cn("block text-sm", item.unread && "font-semibold")}>
+                          {item.title}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-muted-foreground">
+                          {item.detail}
+                        </span>
                       </span>
-                      <span className="mt-0.5 block text-xs text-muted-foreground">
-                        {item.detail}
-                      </span>
-                    </span>
-                  </button>
-                ))}
+                    </button>
+                  ))
+                )}
               </div>
             )}
           </div>
@@ -159,13 +164,23 @@ export function AuthorShell({
                 to={item.to}
                 {...(item.hash ? { hash: item.hash } : {})}
                 className={cn(
-                  "rounded-md px-3 py-2.5 text-sm transition-colors hover:bg-accent",
+                  "flex items-center justify-between rounded-md px-3 py-2.5 text-sm transition-colors hover:bg-accent",
                   isItemActive(item)
                     ? "bg-accent font-semibold text-primary"
                     : "text-muted-foreground",
                 )}
               >
-                {item.label}
+                <span>{item.label}</span>
+                {item.hash === "proyek-saya" && waitingApproval > 0 && (
+                  <span className="grid h-5 min-w-5 place-items-center rounded-full bg-warning px-1.5 text-[11px] font-bold text-white">
+                    {waitingApproval}
+                  </span>
+                )}
+                {item.hash === "notifikasi" && unreadCount > 0 && (
+                  <span className="grid h-5 min-w-5 place-items-center rounded-full bg-warning px-1.5 text-[11px] font-bold text-white">
+                    {unreadCount}
+                  </span>
+                )}
               </Link>
             ))}
             <Button asChild className="mt-3 h-12">

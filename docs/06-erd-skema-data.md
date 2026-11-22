@@ -41,27 +41,28 @@ erDiagram
 
 ### `users`
 
-| Kolom               | Tipe                             | Ket                                                                                                 |
-| ------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `id`                | uuid pk                          |                                                                                                     |
-| `nama`              | varchar 100                      |                                                                                                     |
-| `email`             | varchar 150 unique               | lowercase                                                                                           |
-| `phone`             | varchar 20                       |                                                                                                     |
-| `password_hash`     | varchar 255                      |                                                                                                     |
-| `role`              | enum `pembaca`,`penulis`,`admin` | Penulis otomatis saat pengajuan pertama disetujui (atau role tetap pembaca + profil penulis dibuat) |
-| `email_verified_at` | timestamp nullable               |                                                                                                     |
-| `is_active`         | bool                             | blokir akun                                                                                         |
+| Kolom               | Tipe                                                                           | Ket                                                                                                                     |
+| ------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `id`                | uuid pk                                                                        |                                                                                                                         |
+| `nama`              | varchar 100                                                                    |                                                                                                                         |
+| `email`             | varchar 150 unique                                                             | lowercase                                                                                                               |
+| `phone`             | varchar 20                                                                     |                                                                                                                         |
+| `password_hash`     | varchar 255                                                                    |                                                                                                                         |
+| `role`              | enum `pembaca`,`penulis`,`admin` + kapabilitas ganda (`is_author`, `is_admin`) | Setiap akun terautentikasi dapat berbelanja sekaligus mengajukan naskah (`author_profiles` dibuat saat mulai pengajuan) |
+| `email_verified_at` | timestamp nullable                                                             |                                                                                                                         |
+| `is_active`         | bool                                                                           | blokir akun                                                                                                             |
 
 ### `author_profiles`
 
-| Kolom                                    | Tipe                 | Ket                              |
-| ---------------------------------------- | -------------------- | -------------------------------- |
-| `user_id`                                | uuid fk users unique |                                  |
-| `nama_lengkap_ktp`                       | varchar 100          | untuk kontrak                    |
-| `nik`                                    | varchar 16           | untuk kontrak                    |
-| `alamat`                                 | text                 |                                  |
-| `bank_nama`, `bank_no`, `bank_atas_nama` | varchar              | payout royalti                   |
-| `bank_verified`                          | bool                 | admin cek sebelum payout pertama |
+| Kolom                                    | Tipe                 | Ket                                                        |
+| ---------------------------------------- | -------------------- | ---------------------------------------------------------- |
+| `user_id`                                | uuid fk users unique |                                                            |
+| `nama_lengkap_ktp`                       | varchar 100          | untuk kontrak                                              |
+| `nik`                                    | varchar 16           | untuk kontrak                                              |
+| `alamat`                                 | text                 | alamat sesuai KTP (kontrak)                                |
+| `alamat_pengiriman`                      | jsonb                | alamat kirim eksemplar (alamat, kecamatan, kota, kode_pos) |
+| `bank_nama`, `bank_no`, `bank_atas_nama` | varchar              | payout royalti                                             |
+| `bank_verified`                          | bool                 | admin cek sebelum payout pertama                           |
 
 ## 3. Domain: jasa penerbitan
 
@@ -127,19 +128,20 @@ Index: `(proyek_id, tahap)` unique; `status` untuk antrean admin.
 
 ### `isbn_pengajuan`
 
-| Kolom                        | Tipe                                      | Ket                           |
-| ---------------------------- | ----------------------------------------- | ----------------------------- |
-| `id`, `proyek_id fk unique`  |                                           |                               |
-| `status`                     | enum `belum_diajukan`,`diajukan`,`terbit` |                               |
-| `isbn_cetak`, `isbn_digital` | varchar 13 nullable                       | unik per format               |
-| `diajukan_at`, `terbit_at`   | timestamp                                 |                               |
-| `checklist_legal`            | jsonb                                     | deposit eksemplar, HAKI, dsb. |
+| Kolom                        | Tipe                                      | Ket                                             |
+| ---------------------------- | ----------------------------------------- | ----------------------------------------------- |
+| `id`, `proyek_id fk unique`  |                                           |                                                 |
+| `status`                     | enum `belum_diajukan`,`diajukan`,`terbit` |                                                 |
+| `isbn_cetak`, `isbn_digital` | varchar 13 nullable                       | unik per format                                 |
+| `product_slug`               | varchar nullable                          | tautan `/buku/<slug>` untuk syarat Perpusnas RI |
+| `diajukan_at`, `terbit_at`   | timestamp                                 |                                                 |
+| `checklist_legal`            | jsonb                                     | deposit eksemplar, HAKI, dsb.                   |
 
 ## 4. Domain: toko
 
 ### `buku_toko`
 
-`id, proyek_id fk nullable (buku non-proyek = null), judul, penulis, slug unique, kategori, sinopsis, deskripsi, cover_path, isbn_cetak, isbn_digital, halaman, dimensi, status (draft|terbit|arsip), terbit_at`
+`id, proyek_id fk nullable (buku non-proyek = null), judul, penulis, penerbit, slug unique, kategori, sinopsis, deskripsi, cover_path, isbn_cetak, isbn_digital, halaman, dimensi, status (draft|pra_terbit|terbit|arsip), terbit_at`
 
 ### `format_buku`
 
@@ -150,6 +152,7 @@ Index: `(proyek_id, tahap)` unique; `status` untuk antrean admin.
 | `harga`                 | integer                   | basis royalti                             |
 | `harga_diskon`          | integer nullable          | + `diskon_mulai_at`, `diskon_selesai_at`  |
 | `berat_gram`            | integer                   | wajib cetak (ongkir)                      |
+| `isbn`                  | varchar 20 nullable       | nomor ISBN/e-ISBN spesifik per format     |
 | `file_master_path`      | varchar                   | cetak = file siap-cetak; digital = master |
 | `aktif`                 | bool                      | validasi ISBN + file sebelum true         |
 
@@ -159,18 +162,18 @@ Index: `(buku_toko_id, format)` unique.
 
 ### `pesanan`
 
-| Kolom                                 | Tipe                                                                                                                              | Ket                                    |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| `id`, `kode`                          | unique                                                                                                                            | `ORD-20261121-001`                     |
-| `user_id`                             | fk users                                                                                                                          | pembeli                                |
-| `jenis`                               | enum `toko`,`eksemplar_penulis`                                                                                                   | eksemplar penulis = tanpa invoice      |
-| `proyek_id`                           | fk nullable                                                                                                                       | sumber eksemplar_penulis               |
-| `status`                              | enum `menunggu_pembayaran`,`menunggu_verifikasi`,`dibayar`,`diproses_cetak`,`dikemas`,`dikirim`,`selesai`,`dibatalkan`,`direfund` |                                        |
-| `subtotal`, `ongkir`, `total`         | integer                                                                                                                           |                                        |
-| `kurir`, `layanan_kurir`, `resi`      | varchar nullable                                                                                                                  | dari API                               |
-| `alamat_snapshot`                     | jsonb                                                                                                                             | nama/telp/alamat lengkap saat checkout |
-| `berat_total_gram`                    | integer                                                                                                                           |                                        |
-| `paid_at`, `shipped_at`, `selesai_at` | timestamp                                                                                                                         |                                        |
+| Kolom                                 | Tipe                                                                                                                                                  | Ket                                    |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `id`, `kode`                          | unique                                                                                                                                                | `ORD-20261121-001`                     |
+| `user_id`                             | fk users                                                                                                                                              | pembeli                                |
+| `jenis`                               | enum `toko`,`eksemplar_penulis`                                                                                                                       | eksemplar penulis = tanpa invoice      |
+| `proyek_id`                           | fk nullable                                                                                                                                           | sumber eksemplar_penulis               |
+| `status`                              | enum `menunggu_pembayaran`,`menunggu_verifikasi`,`dibayar`,`diproses_cetak`,`dikemas`,`dikirim`,`selesai`,`dibatalkan`,`direfund_sebagian`,`direfund` |                                        |
+| `subtotal`, `ongkir`, `total`         | integer                                                                                                                                               |                                        |
+| `kurir`, `layanan_kurir`, `resi`      | varchar nullable                                                                                                                                      | dari API                               |
+| `alamat_snapshot`                     | jsonb                                                                                                                                                 | nama/telp/alamat lengkap saat checkout |
+| `berat_total_gram`                    | integer                                                                                                                                               |                                        |
+| `paid_at`, `shipped_at`, `selesai_at` | timestamp                                                                                                                                             |                                        |
 
 ### `pesanan_item`
 
@@ -208,6 +211,7 @@ Index: `(buku_toko_id, format)` unique.
 | `jumlah`                   | integer                                                                      | expected                              |
 | `status`                   | enum `menunggu_pembayaran`,`menunggu_verifikasi`,`lunas`,`kadaluarsa`,`void` |                                       |
 | `kadaluarsa_at`            | timestamp                                                                    |                                       |
+| `extended_count`           | integer default 0                                                            | maks 1× perpanjangan sebelum void     |
 
 Index: `(tipe, status)` untuk antrean.
 
@@ -228,6 +232,11 @@ Aturan: 1 invoice → banyak attempt pembayaran, tapi hanya 1 boleh `terverifika
 ### `refund`
 
 `id, invoice_id fk nullable, pesanan_id fk nullable, user_id fk, nominal, alasan, bukti_transfer_path, status (diproses|selesai), processed_at`
+
+### `refund_item` & `pengiriman_ulang`
+
+- `refund_item`: `id, refund_id fk, pesanan_item_id fk, qty, nominal` — melacak partial refund agar hanya lisensi & royalti item terkait yang dinonaktifkan/di-storno.
+- `pengiriman_ulang`: `id, pesanan_id fk, alasan, kurir, resi, status (diproses_cetak|dikemas|dikirim|selesai), created_at` — menyimpan shipment replacement POD baru tanpa menimpa resi awal.
 
 ### `rekening_bank`
 

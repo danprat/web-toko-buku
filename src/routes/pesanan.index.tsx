@@ -5,8 +5,10 @@ import { StorefrontShell } from "@/components/storefront-shell";
 import { EmptyState } from "@/components/empty-state";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { adminOrders, orderStatusLabel } from "@/lib/admin-data";
-import { formatDate, formatRupiah, books } from "@/lib/publishing-data";
+import { orderStatusLabel } from "@/lib/admin-data";
+import { hasDigitalLicenseActive } from "@/lib/domain/state-machine";
+import { formatDate, formatRupiah } from "@/lib/publishing-data";
+import { useAppStore } from "@/lib/store/app-store";
 
 export const Route = createFileRoute("/pesanan/")({
   head: () => ({
@@ -14,10 +16,15 @@ export const Route = createFileRoute("/pesanan/")({
       { title: "Pesanan Saya — Ruang Naskah" },
       {
         name: "description",
-        content: "Riwayat dan status pesanan buku cetak maupun digital Anda.",
+        content:
+          "Pantau riwayat pembelian, verifikasi transfer, proses cetak POD, dan resi pengiriman buku Anda di Ruang Naskah.",
       },
       { property: "og:title", content: "Pesanan Saya — Ruang Naskah" },
-      { property: "og:description", content: "Riwayat dan status pesanan Anda." },
+      {
+        property: "og:description",
+        content:
+          "Pantau riwayat pembelian, verifikasi transfer, proses cetak POD, dan resi pengiriman buku Anda di Ruang Naskah.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -25,15 +32,20 @@ export const Route = createFileRoute("/pesanan/")({
   component: OrderListPage,
 });
 
-const readerOrders = adminOrders.filter((order) => order.buyer.name === "Dewi Anggraini");
-
 function OrderListPage() {
+  const { state } = useAppStore();
+  const readerOrders = state.orders.filter(
+    (order) => order.jenis === "pembaca" && order.buyer.name === state.activeReaderName,
+  );
+
   return (
     <StorefrontShell activePath="/pesanan">
       <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
         <h1 className="text-2xl font-semibold sm:text-3xl">Pesanan Saya</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Status pesanan diperbarui otomatis — dari verifikasi transfer sampai pengiriman.
+          Status pesanan untuk{" "}
+          <span className="font-medium text-foreground">{state.activeReaderName}</span> diperbarui
+          otomatis — dari verifikasi transfer sampai pengiriman.
         </p>
 
         {readerOrders.length === 0 ? (
@@ -65,10 +77,10 @@ function OrderListPage() {
                   <div className="mt-3 flex items-center gap-3">
                     <div className="flex -space-x-3">
                       {order.items.slice(0, 3).map((item) => {
-                        const book = books.find((entry) => entry.title === item.title);
+                        const book = state.books.find((entry) => entry.slug === item.slug);
                         return (
                           <img
-                            key={`${item.title}-${item.format}`}
+                            key={item.id}
                             src={book?.cover}
                             alt={`Sampul ${item.title}`}
                             className="size-12 border-2 border-background object-cover"
@@ -83,8 +95,13 @@ function OrderListPage() {
                           .join(", ")}
                       </p>
                       <p className="mt-0.5 text-xs text-muted-foreground">
-                        {order.items.some((item) => item.jenis === "digital") &&
-                          "Termasuk buku digital — lisensi di Library"}
+                        {order.status === "menunggu_pembayaran" && order.lastRejectReason
+                          ? `Bukti ditolak (${order.rejectCount}/2) — klik untuk upload ulang`
+                          : order.items.some((item) => item.jenis === "digital")
+                            ? hasDigitalLicenseActive(order.status)
+                              ? "Lisensi digital sudah aktif di Library Digital"
+                              : "Termasuk buku digital — aktif setelah pembayaran terverifikasi"
+                            : "Pengiriman cetak (POD)"}
                       </p>
                     </div>
                     <div className="text-right">

@@ -17,7 +17,10 @@ const statusTone: Record<string, StatusTone> = {
   "Menunggu Verifikasi": "warning",
   "Menunggu Persetujuan": "warning",
   "Menunggu Transfer": "warning",
+  "Menunggu transfer": "warning",
   "Menunggu reset kuota": "warning",
+  "Menunggu Review": "warning",
+  "Rolled over": "warning",
   Kurasi: "info",
   "Kurasi Naskah": "info",
   Editing: "info",
@@ -25,6 +28,9 @@ const statusTone: Record<string, StatusTone> = {
   "Proof Cetak": "info",
   ISBN: "info",
   "Siap Terbit": "info",
+  "Pra-Terbit (ISBN)": "info",
+  "Proses Pengajuan ISBN": "info",
+  "Segera Terbit": "info",
   Diproses: "info",
   "Diproses Cetak": "info",
   Dikemas: "info",
@@ -34,12 +40,16 @@ const statusTone: Record<string, StatusTone> = {
   Terbit: "success",
   Aktif: "success",
   Dibayar: "success",
+  Terverifikasi: "success",
   "Ditolak — Refund": "danger",
   Refund: "danger",
+  "Refund Sebagian": "warning",
   Ditolak: "danger",
+  "Nonaktif (direfund)": "danger",
   "Bukti terkirim": "success",
   Dibatalkan: "neutral",
   Draft: "neutral",
+  Arsip: "neutral",
   Nonaktif: "neutral",
   "Belum diajukan": "neutral",
   Diajukan: "info",
@@ -48,9 +58,9 @@ const statusTone: Record<string, StatusTone> = {
 
 export function toneForStatus(status: string): StatusTone {
   if (statusTone[status]) return statusTone[status];
-  if (/menunggu|gantung/i.test(status)) return "warning";
-  if (/selesai|terbit|aktif|dibayar/i.test(status)) return "success";
-  if (/tolak|refund|batal/i.test(status)) return "danger";
+  if (/menunggu|gantung|rolled|review/i.test(status)) return "warning";
+  if (/selesai|terbit|aktif|dibayar|terverifikasi/i.test(status)) return "success";
+  if (/tolak|refund|batal|nonaktif/i.test(status)) return "danger";
   if (/proses|kirim|kurasi|editing/i.test(status)) return "info";
   return "neutral";
 }

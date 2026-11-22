@@ -26,7 +26,8 @@ Jenis tagihan berbeda, tapi mekanismenya identik — supaya admin hanya punya **
 
 - Nominal **harus sama persis** dengan tagihan (transfer kurang/lebih = reject dengan instruksi).
 - Satu bukti transfer = satu invoice (tidak ada gabungan pembayaran multi-invoice — menyederhanakan audit).
-- Reject maksimal 2×; setelah itu order void dan user harus order ulang (mencegah antrean menumpuk).
+- Reject maksimal 2×; reject ke-1 mengembalikan status ke `menunggu_pembayaran`/`draft` dengan grace extension +24 jam dan catatan alasan; reject ke-2 mem-void invoice sehingga user harus membuat pesanan/pengajuan baru.
+- Perpanjangan batas waktu order sebelum bayar dibatasi **maksimal 1× (+48 jam)** bila belum ada bukti ditolak; setelah kadaluarsa/void, tersedia aksi "Pesan ulang dengan item sama".
 - Semua aksi admin tercatat di audit log (siapa, kapan, alasan).
 
 ## 2. Refund
@@ -88,8 +89,8 @@ flowchart TD
 
 Aturan:
 
-1. **Periode** = kalender bulan; payout diproses awal bulan berikutnya (default tanggal 1–5).
-2. **Minimum payout** (default Rp100.000): saldo di bawah ambang roll-over — tetap terlihat di dashboard penulis sebagai "menunggu ambang".
+1. **Periode** = kalender bulan; payout diproses awal bulan berikutnya (default tanggal 1–5). Agregasi `Generate Payout` **wajib memfilter `created_at <= akhir_bulan_periode`** (cutoff ketat agar transaksi bulan berjalan tidak ikut tertarik).
+2. **Minimum payout** (default Rp100.000): saldo di bawah ambang roll-over — tetap terlihat di dashboard penulis sebagai "menunggu ambang". Selama payout berstatus `diproses`, UI memisahkan **Saldo Tersedia** vs **Sedang Diproses Payout**. Bila storno pasca-payout membuat saldo negatif, saldo negatif di-offset otomatis pada penjualan periode berikutnya.
 3. **Rekening penulis wajib lengkap & terverifikasi nama** sebelum payout; jika tidak, roll-over + notifikasi ke penulis.
 4. **Potongan pajak** (default 0%) — field konfigurasi; aktifkan setelah konsultasi regulasi PPh royalti. Netto yang ditransfer dicatat di payout.
 5. **Payout sekali klik tidak ada** — admin tetap transfer manual per penulis; sistem merapikan daftar (bank, nomor rek, nominal, halaman cetak "rekap payout" untuk dipakai di m-banking).

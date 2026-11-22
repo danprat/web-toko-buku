@@ -5,8 +5,15 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { formatRupiah } from "@/lib/publishing-data";
+import { useAppStore, type ProofPayload } from "@/lib/store/app-store";
 import { cn } from "@/lib/utils";
 
 const MAX_SIZE = 5 * 1024 * 1024;
@@ -16,21 +23,34 @@ export function UploadBukti({
   amount,
   title = "Upload bukti transfer",
   reference,
+  onSubmitProof,
 }: {
   amount: number;
   title?: string;
   reference?: string;
+  onSubmitProof?: (payload: ProofPayload) => void;
 }) {
+  const { state } = useAppStore();
+  const activeAccounts = state.settings.bankAccounts.filter((b) => b.active);
+  const defaultTarget = activeAccounts[0]
+    ? `${activeAccounts[0].bank} ${activeAccounts[0].number}`
+    : "BCA 3820 1188 42";
+
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [senderName, setSenderName] = useState("");
   const [senderBank, setSenderBank] = useState("");
-  const [transferDate, setTransferDate] = useState("");
+  const [targetAccount, setTargetAccount] = useState(defaultTarget);
+  const [transferDate, setTransferDate] = useState(state.todayIso);
   const [senderNote, setSenderNote] = useState("");
   const [nominal, setNominal] = useState(String(amount));
   const [done, setDone] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setNominal(String(amount));
+  }, [amount]);
 
   useEffect(() => {
     if (!file || file.type === "application/pdf") {
@@ -75,13 +95,25 @@ export function UploadBukti({
     !nominalMismatch &&
     senderName.trim().length > 1 &&
     senderBank.trim().length > 1 &&
+    Boolean(targetAccount) &&
     Boolean(transferDate);
 
   const submit = () => {
-    if (!canSubmit) return;
+    if (!canSubmit || !file) return;
+    const payload: ProofPayload = {
+      fileName: file.name,
+      senderName: senderName.trim(),
+      senderBank: senderBank.trim(),
+      targetAccount,
+      transferDate,
+      senderNote: senderNote.trim(),
+      nominal: nominalNumber,
+    };
+    onSubmitProof?.(payload);
     setDone(true);
     toast.success("Bukti transfer terkirim", {
-      description: "Tim admin memverifikasi maksimal 24 jam. Status dapat dipantau di halaman ini.",
+      description:
+        "Masuk antrean Verifikasi Pembayaran admin (maks. 24 jam). Status telah diperbarui.",
     });
   };
 
@@ -90,7 +122,7 @@ export function UploadBukti({
       <div className="border border-success/40 bg-success/10 p-5">
         <h3 className="font-semibold text-success">Bukti transfer terkirim</h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          {file?.name} · {formatRupiah(nominalNumber)} · transfer {transferDate}
+          {file?.name} · {formatRupiah(nominalNumber)} ke {targetAccount} · transfer {transferDate}
           {reference ? ` · ${reference}` : ""}
         </p>
         <p className="mt-2 text-sm">
@@ -198,6 +230,24 @@ export function UploadBukti({
             placeholder="Contoh: BCA"
           />
         </div>
+        <div className="sm:col-span-2">
+          <Label htmlFor="upload-target-bank">Rekening tujuan transfer</Label>
+          <Select value={targetAccount} onValueChange={setTargetAccount}>
+            <SelectTrigger id="upload-target-bank" className="mt-1.5 h-11 w-full">
+              <SelectValue placeholder="Pilih rekening tujuan" />
+            </SelectTrigger>
+            <SelectContent>
+              {activeAccounts.map((acc) => {
+                const label = `${acc.bank} ${acc.number}`;
+                return (
+                  <SelectItem key={acc.id} value={label}>
+                    {label} — a.n. {acc.holder}
+                  </SelectItem>
+                );
+              })}
+            </SelectContent>
+          </Select>
+        </div>
         <div>
           <Label htmlFor="upload-transfer-date">Tanggal transfer</Label>
           <Input
@@ -208,7 +258,7 @@ export function UploadBukti({
             className="mt-1.5 h-11"
           />
         </div>
-        <div className="sm:col-span-2">
+        <div className="sm:col-span-3">
           <Label htmlFor="upload-sender-note">Catatan untuk admin (opsional)</Label>
           <Input
             id="upload-sender-note"

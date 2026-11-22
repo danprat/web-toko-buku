@@ -14,22 +14,24 @@ import { StorefrontShell } from "@/components/storefront-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { formatRupiah, publishingPackages } from "@/lib/publishing-data";
+import { getPackageIncludedAddOns } from "@/lib/domain/state-machine";
+import { formatRupiah } from "@/lib/publishing-data";
+import { useAppStore } from "@/lib/store/app-store";
 
 export const Route = createFileRoute("/jasa-penerbitan")({
   head: () => ({
     meta: [
-      { title: "Jasa Penerbitan Buku — Ruang Naskah" },
+      { title: "Jasa Penerbitan Buku & Pengajuan ISBN — Ruang Naskah" },
       {
         name: "description",
         content:
-          "Bandingkan paket penerbitan buku dan pilih dukungan yang sesuai untuk naskah Anda.",
+          "Terbitkan buku Anda dari naskah hingga tayang di toko. Bandingkan paket penerbitan Ruang Naskah lengkap dengan editing, desain sampul, proof cetak, pengajuan ISBN Perpusnas RI, dan royalti transparan.",
       },
-      { property: "og:title", content: "Jasa Penerbitan Buku — Ruang Naskah" },
+      { property: "og:title", content: "Jasa Penerbitan Buku & Pengajuan ISBN — Ruang Naskah" },
       {
         property: "og:description",
         content:
-          "Bandingkan paket penerbitan buku dan pilih dukungan yang sesuai untuk naskah Anda.",
+          "Terbitkan buku Anda dari naskah hingga tayang di toko. Bandingkan paket penerbitan Ruang Naskah lengkap dengan editing, desain sampul, proof cetak, pengajuan ISBN Perpusnas RI, dan royalti transparan.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -38,21 +40,41 @@ export const Route = createFileRoute("/jasa-penerbitan")({
   component: PublishingPage,
 });
 
-const addOns = [
-  { name: "Suntingan substansi", price: 750000, detail: "Pendalaman alur dan isi naskah" },
-  { name: "Desain ilustrasi sampul", price: 450000, detail: "Satu konsep sampul khusus" },
-  { name: "Paket promosi digital", price: 300000, detail: "Materi promosi untuk kanal digital" },
-];
-
 function PublishingPage() {
-  const [selectedPlan, setSelectedPlan] = useState("");
+  const { state } = useAppStore();
+  const packages = state.settings.packages;
+  const addOns = state.settings.addOns;
+
+  const [selectedPlan, setSelectedPlan] = useState(
+    packages.find((p) => p.popular)?.name ?? packages[0]?.name ?? "Berkembang",
+  );
   const [selectedAddOns, setSelectedAddOns] = useState<string[]>([]);
-  const [notice, setNotice] = useState("");
+
+  const includedAddOns = getPackageIncludedAddOns(selectedPlan, packages);
+
+  const selectPackage = (name: string) => {
+    setSelectedPlan(name);
+    const newlyIncluded = new Set(getPackageIncludedAddOns(name, packages));
+    // Otomatis lepas add-on yang sudah termasuk paket agar tidak terbayar ganda
+    setSelectedAddOns((current) => current.filter((item) => !newlyIncluded.has(item)));
+  };
 
   const chooseAddOn = (name: string) => {
+    if (includedAddOns.includes(name)) return;
     setSelectedAddOns((current) =>
       current.includes(name) ? current.filter((item) => item !== name) : [...current, name],
     );
+  };
+
+  const chosenPlanObj = packages.find((p) => p.name === selectedPlan);
+  const addOnTotal = addOns
+    .filter((addon) => selectedAddOns.includes(addon.name) && !includedAddOns.includes(addon.name))
+    .reduce((sum, addon) => sum + addon.price, 0);
+  const estimatedTotal = (chosenPlanObj?.price ?? 0) + addOnTotal;
+
+  const submissionSearch = {
+    paket: selectedPlan,
+    ...(selectedAddOns.length ? { addons: selectedAddOns.join(",") } : {}),
   };
 
   return (
@@ -79,7 +101,8 @@ function PublishingPage() {
               <Check className="size-4 text-success" aria-hidden="true" /> ISBN resmi
             </span>
             <span className="inline-flex items-center gap-2">
-              <Check className="size-4 text-success" aria-hidden="true" /> Laporan royalti
+              <Check className="size-4 text-success" aria-hidden="true" /> Refund 100% bila ditolak
+              kurasi
             </span>
           </div>
         </section>
@@ -87,53 +110,70 @@ function PublishingPage() {
         <section className="bg-surface">
           <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
             <div className="grid gap-4 md:grid-cols-3">
-              {publishingPackages.map((plan) => (
-                <article
-                  key={plan.name}
-                  className={`relative flex flex-col border bg-background p-5 sm:p-6 ${plan.popular ? "border-primary ring-1 ring-primary" : "border-border"}`}
-                >
-                  {plan.popular && <Badge className="absolute -top-3 left-5">Paling dipilih</Badge>}
-                  <h2 className="text-lg font-semibold">{plan.name}</h2>
-                  <p className="mt-1 min-h-12 text-sm leading-5 text-muted-foreground">
-                    {plan.description}
-                  </p>
-                  <p className="mt-5 text-3xl font-semibold">{formatRupiah(plan.price)}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">Biaya paket, sekali bayar</p>
-                  <div className="my-5 border-t border-border" />
-                  <ul className="flex-1 space-y-3 text-sm">
-                    {plan.features.map((feature) => (
-                      <li key={feature} className="flex gap-2.5">
-                        <Check className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
-                        <span>{feature}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <Button
-                    asChild
-                    variant={selectedPlan === plan.name ? "secondary" : "default"}
-                    className="mt-6 h-12 w-full"
+              {packages.map((plan) => {
+                const isSelected = selectedPlan === plan.name;
+                return (
+                  <article
+                    key={plan.name}
+                    className={`relative flex flex-col border bg-background p-5 sm:p-6 ${isSelected ? "border-primary ring-1 ring-primary" : "border-border"}`}
                   >
-                    <Link
-                      to="/penulis/pengajuan"
-                      onClick={() => {
-                        setSelectedPlan(plan.name);
-                        setNotice(
-                          `${plan.name} dipilih — lanjutkan dengan mengisi data buku Anda.`,
-                        );
-                      }}
-                    >
-                      {selectedPlan === plan.name ? "Lanjut pengajuan paket ini" : "Pilih paket"}
-                      <ArrowRight aria-hidden="true" />
-                    </Link>
-                  </Button>
-                </article>
-              ))}
+                    {plan.popular && (
+                      <Badge className="absolute -top-3 left-5">Paling dipilih</Badge>
+                    )}
+                    <h2 className="text-lg font-semibold">{plan.name}</h2>
+                    <p className="mt-1 min-h-12 text-sm leading-5 text-muted-foreground">
+                      {plan.description}
+                    </p>
+                    <p className="mt-5 text-3xl font-semibold">{formatRupiah(plan.price)}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Biaya paket, full di depan · {plan.exemplarCopies} eksemplar cetak
+                    </p>
+                    <div className="my-5 border-t border-border" />
+                    <ul className="flex-1 space-y-3 text-sm">
+                      {plan.features.map((feature) => (
+                        <li key={feature} className="flex gap-2.5">
+                          <Check
+                            className="mt-0.5 size-4 shrink-0 text-success"
+                            aria-hidden="true"
+                          />
+                          <span>{feature}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="mt-6 grid gap-2">
+                      <Button
+                        type="button"
+                        variant={isSelected ? "secondary" : "outline"}
+                        className="h-11 w-full"
+                        onClick={() => selectPackage(plan.name)}
+                      >
+                        {isSelected ? "Paket dipilih" : `Pilih paket ${plan.name}`}
+                      </Button>
+                      <Button asChild className="h-11 w-full">
+                        <Link
+                          to="/penulis/pengajuan"
+                          search={{
+                            paket: plan.name,
+                            ...(selectedAddOns.length
+                              ? {
+                                  addons: selectedAddOns
+                                    .filter(
+                                      (a) =>
+                                        !getPackageIncludedAddOns(plan.name, packages).includes(a),
+                                    )
+                                    .join(","),
+                                }
+                              : {}),
+                          }}
+                        >
+                          Lanjut pengajuan <ArrowRight aria-hidden="true" />
+                        </Link>
+                      </Button>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
-            {notice && (
-              <p className="mt-4 text-center text-sm text-success" role="status">
-                {notice}
-              </p>
-            )}
           </div>
         </section>
 
@@ -142,7 +182,10 @@ function PublishingPage() {
             <p className="text-sm font-semibold text-primary">Tambahan opsional</p>
             <h2 className="mt-2 text-2xl font-semibold">Sesuaikan kebutuhan buku</h2>
             <p className="mt-3 leading-7 text-muted-foreground">
-              Tambahkan layanan yang diperlukan; pilihan dapat disesuaikan sebelum pengajuan.
+              Pilihan paket dan add-on di bawah otomatis dibawa ke form pengajuan. Layanan yang
+              sudah termasuk di paket{" "}
+              <span className="font-medium text-foreground">{selectedPlan}</span> ditandai otomatis
+              agar tidak terbayar ganda.
             </p>
             <div className="mt-6 flex items-start gap-3 border-l-2 border-primary pl-4 text-sm leading-6 text-muted-foreground">
               <FileText className="mt-1 size-4 shrink-0 text-primary" aria-hidden="true" />
@@ -151,17 +194,19 @@ function PublishingPage() {
           </div>
           <div className="divide-y divide-border border-y border-border">
             {addOns.map((addon) => {
-              const checked = selectedAddOns.includes(addon.name);
-              const checkboxId = `addon-${addon.name.replaceAll(" ", "-").toLowerCase()}`;
+              const included = includedAddOns.includes(addon.name);
+              const checked = included || selectedAddOns.includes(addon.name);
+              const checkboxId = `addon-${addon.id}`;
               return (
                 <label
-                  key={addon.name}
+                  key={addon.id}
                   htmlFor={checkboxId}
-                  className="flex min-h-20 cursor-pointer items-center gap-4 py-4"
+                  className={`flex min-h-20 items-center gap-4 py-4 ${included ? "opacity-75" : "cursor-pointer"}`}
                 >
                   <Checkbox
                     id={checkboxId}
                     checked={checked}
+                    disabled={included}
                     onCheckedChange={() => chooseAddOn(addon.name)}
                   />
                   <span className="flex-1">
@@ -169,7 +214,11 @@ function PublishingPage() {
                     <span className="mt-1 block text-sm text-muted-foreground">{addon.detail}</span>
                   </span>
                   <span className="shrink-0 text-sm font-semibold">
-                    {formatRupiah(addon.price)}
+                    {included ? (
+                      <Badge variant="secondary">Sudah termasuk paket</Badge>
+                    ) : (
+                      formatRupiah(addon.price)
+                    )}
                   </span>
                 </label>
               );
@@ -187,7 +236,7 @@ function PublishingPage() {
                   {[
                     "Pilih paket dan layanan tambahan",
                     "Kirim data buku serta naskah",
-                    "Produksi, tinjau, dan setujui hasil",
+                    "Produksi, tinjau, dan setujui 3 milestone",
                     "Buku terbit dan laporan royalti dimulai",
                   ].map((step, index) => (
                     <div key={step} className="flex gap-4">
@@ -200,10 +249,10 @@ function PublishingPage() {
                           {index === 0
                             ? "Pilih pendampingan yang sesuai dengan kesiapan naskah."
                             : index === 1
-                              ? "Lengkapi data dan unggah file dengan aman."
+                              ? "Lengkapi data dan unggah file draft DOCX/PDF hingga 50 MB."
                               : index === 2
-                                ? "Setiap tahap bisa ditinjau sebelum proses berlanjut."
-                                : "Pantau penjualan dan saldo melalui dashboard penulis."}
+                                ? "Approval naskah, pilihan alternatif cover, dan proof cetak dengan revisi unlimited per tahap."
+                                : "Pantau penjualan cetak & digital serta saldo royalti di dashboard penulis."}
                         </p>
                       </div>
                     </div>
@@ -216,15 +265,15 @@ function PublishingPage() {
                   {[
                     [
                       "Apakah naskah saya tetap menjadi milik saya?",
-                      "Hak cipta tetap pada penulis. Ketentuan lengkap akan dijelaskan pada perjanjian penerbitan.",
+                      "Hak cipta tetap pada penulis. Ketentuan lengkap dijelaskan pada perjanjian penerbitan.",
                     ],
                     [
-                      "Apakah buku dicetak dalam jumlah banyak?",
-                      "Buku cetak diproduksi sesuai pesanan yang sudah dibayar, sehingga tidak perlu menyiapkan stok besar.",
+                      "Bagaimana bila naskah tidak lolos kurasi?",
+                      "Kurasi adalah titik kendali mutu sebelum produksi. Jika naskah ditolak, pembayaran jasa dikembalikan 100% ke rekening Anda.",
                     ],
                     [
                       "Bagaimana royalti dihitung?",
-                      "Laporan penjualan dan saldo tersedia per format di ruang kerja penulis.",
+                      `Default royalti cetak ${state.settings.defaultRoyaltyCetak}% dan digital ${state.settings.defaultRoyaltyDigital}% dari harga jual setelah diskon (tidak termasuk ongkir). Payout bulanan dengan ambang ${formatRupiah(state.settings.minPayout)}.`,
                     ],
                   ].map(([question, answer]) => (
                     <details key={question} className="group py-4">
@@ -249,12 +298,14 @@ function PublishingPage() {
                     aria-hidden="true"
                   />
                   <span className="flex-1">
-                    {selectedPlan
-                      ? `Pilihan Anda: paket ${selectedPlan}${selectedAddOns.length ? ` + ${selectedAddOns.length} add-on` : ""}.`
-                      : "Belum yakin? Anda dapat membandingkan paket terlebih dahulu."}
+                    Pilihan Anda: <strong>Paket {selectedPlan}</strong>
+                    {selectedAddOns.length ? ` + ${selectedAddOns.length} add-on` : ""} · Estimasi{" "}
+                    <strong>{formatRupiah(estimatedTotal)}</strong>.
                   </span>
                   <Button asChild size="sm" className="h-10 shrink-0">
-                    <Link to="/penulis/pengajuan">Mulai pengajuan</Link>
+                    <Link to="/penulis/pengajuan" search={submissionSearch}>
+                      Mulai pengajuan
+                    </Link>
                   </Button>
                 </div>
               </div>
