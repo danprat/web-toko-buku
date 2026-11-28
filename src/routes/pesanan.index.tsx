@@ -1,3 +1,4 @@
+import { requireLogin } from "@/lib/guard";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, Package, ReceiptText } from "lucide-react";
 
@@ -11,6 +12,7 @@ import { formatDate, formatRupiah } from "@/lib/publishing-data";
 import { useAppStore } from "@/lib/store/app-store";
 
 export const Route = createFileRoute("/pesanan/")({
+  beforeLoad: ({ location }) => requireLogin(location.pathname),
   head: () => ({
     meta: [
       { title: "Pesanan Saya — Ruang Naskah" },
@@ -34,9 +36,8 @@ export const Route = createFileRoute("/pesanan/")({
 
 function OrderListPage() {
   const { state } = useAppStore();
-  const readerOrders = state.orders.filter(
-    (order) => order.jenis === "pembaca" && order.buyer.name === state.activeReaderName,
-  );
+  // Bundle pembaca dari server sudah terfilter per sesi.
+  const readerOrders = state.orders.filter((order) => order.jenis === "pembaca");
 
   return (
     <StorefrontShell activePath="/pesanan">
@@ -44,7 +45,7 @@ function OrderListPage() {
         <h1 className="text-2xl font-semibold sm:text-3xl">Pesanan Saya</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Status pesanan untuk{" "}
-          <span className="font-medium text-foreground">{state.activeReaderName}</span> diperbarui
+          <span className="font-medium text-foreground">{state.user?.nama ?? ""}</span> diperbarui
           otomatis — dari verifikasi transfer sampai pengiriman.
         </p>
 

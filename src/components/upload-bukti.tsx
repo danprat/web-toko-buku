@@ -28,7 +28,7 @@ export function UploadBukti({
   amount: number;
   title?: string;
   reference?: string;
-  onSubmitProof?: (payload: ProofPayload) => void;
+  onSubmitProof?: (payload: ProofPayload, file: File) => Promise<{ ok: boolean; message?: string }> | void;
 }) {
   const { state } = useAppStore();
   const activeAccounts = state.settings.bankAccounts.filter((b) => b.active);
@@ -42,7 +42,7 @@ export function UploadBukti({
   const [senderName, setSenderName] = useState("");
   const [senderBank, setSenderBank] = useState("");
   const [targetAccount, setTargetAccount] = useState(defaultTarget);
-  const [transferDate, setTransferDate] = useState(state.todayIso);
+  const [transferDate, setTransferDate] = useState(new Date().toISOString().slice(0, 10));
   const [senderNote, setSenderNote] = useState("");
   const [nominal, setNominal] = useState(String(amount));
   const [done, setDone] = useState(false);
@@ -98,10 +98,9 @@ export function UploadBukti({
     Boolean(targetAccount) &&
     Boolean(transferDate);
 
-  const submit = () => {
+  const submit = async () => {
     if (!canSubmit || !file) return;
     const payload: ProofPayload = {
-      fileName: file.name,
       senderName: senderName.trim(),
       senderBank: senderBank.trim(),
       targetAccount,
@@ -109,7 +108,13 @@ export function UploadBukti({
       senderNote: senderNote.trim(),
       nominal: nominalNumber,
     };
-    onSubmitProof?.(payload);
+    const result = await onSubmitProof?.(payload, file);
+    if (result && !result.ok) {
+      toast.error("Bukti transfer gagal terkirim", {
+        description: result.message ?? "Periksa kembali data bukti transfer Anda.",
+      });
+      return;
+    }
     setDone(true);
     toast.success("Bukti transfer terkirim", {
       description:

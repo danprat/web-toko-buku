@@ -1,3 +1,4 @@
+import { requireAdminUser } from "@/lib/guard";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   AlertTriangle,
@@ -42,6 +43,7 @@ import { formatRupiah } from "@/lib/publishing-data";
 import { useAppStore } from "@/lib/store/app-store";
 
 export const Route = createFileRoute("/admin/pesanan/$kode")({
+  beforeLoad: ({ location }) => requireAdminUser(location.pathname),
   head: () => ({
     meta: [
       { title: "Detail Pesanan — Panel Admin" },
@@ -602,10 +604,15 @@ function AdminOrderDetailPage() {
                 className="h-11"
                 disabled={!courierPick}
                 onClick={() => {
-                  const { resi } = createOrderShipment(order.code, courierPick);
-                  setShipmentOpen(false);
-                  toast.success("Shipment dibuat", {
-                    description: `${courierPick} — resi ${resi} tersimpan & pembeli dinotifikasi.`,
+                  void createOrderShipment(order.code, courierPick).then((result) => {
+                    if (!result.ok) {
+                      toast.error("Gagal membuat shipment", { description: result.message });
+                      return;
+                    }
+                    setShipmentOpen(false);
+                    toast.success("Shipment dibuat", {
+                      description: `${courierPick} — resi ${result.resi ?? ""} tersimpan & pembeli dinotifikasi.`,
+                    });
                   });
                 }}
               >

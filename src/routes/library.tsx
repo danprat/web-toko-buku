@@ -1,3 +1,4 @@
+import { requireLogin } from "@/lib/guard";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { BookOpen, Download, FileText, Library as LibraryIcon, Lock } from "lucide-react";
 import { toast } from "sonner";
@@ -16,10 +17,11 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { DEMO_PERSONAS, useAppStore } from "@/lib/store/app-store";
+import { useAppStore } from "@/lib/store/app-store";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/library")({
+  beforeLoad: ({ location }) => requireLogin(location.pathname),
   head: () => ({
     meta: [
       { title: "Library Digital — Ruang Naskah" },
@@ -43,11 +45,9 @@ export const Route = createFileRoute("/library")({
 
 function LibraryPage() {
   const { state, downloadLicense, requestQuotaReset } = useAppStore();
-  const persona = DEMO_PERSONAS.find((p) => p.name === state.activeReaderName) ?? DEMO_PERSONAS[0]!;
 
-  const myLicenses = state.licenses.filter(
-    (lic) => lic.ownerName === state.activeReaderName && lic.active,
-  );
+  // Bundle pembaca dari server sudah terfilter per sesi.
+  const myLicenses = state.licenses.filter((lic) => lic.active);
 
   return (
     <StorefrontShell activePath="/library">
@@ -57,7 +57,7 @@ function LibraryPage() {
           Setiap format digital memiliki lisensi dan kuota unduh sendiri (
           {state.settings.maxDownloadDigital}× per format). File diberi watermark{" "}
           <span className="font-medium text-foreground">
-            {persona.name} · {persona.email}
+            {state.user?.nama} · {state.user?.email}
           </span>{" "}
           — khusus untuk akun Anda.
         </p>
@@ -129,22 +129,23 @@ function LibraryPage() {
                             className="h-12 w-full"
                             disabled={lic.quotaLeft <= 0}
                             onClick={() => {
-                              const res = downloadLicense(lic.id);
-                              if (res.ok) {
-                                toast.success(`Unduhan ${lic.format} dimulai`, {
-                                  description: `File ber-watermark ${persona.name} · sisa kuota ${res.quotaLeft}×.`,
-                                });
-                              } else {
-                                toast.error("Kuota unduh habis");
-                              }
+                              void downloadLicense(lic.id).then((res) => {
+                                if (res.ok) {
+                                  toast.success(`Unduhan ${lic.format} dimulai`, {
+                                    description: `File ber-watermark ${state.user?.nama ?? "Anda"} · sisa kuota ${res.quotaLeft}×.`,
+                                  });
+                                } else {
+                                  toast.error(res.message ?? "Kuota unduh habis");
+                                }
+                              });
                             }}
                           >
                             <FileText aria-hidden="true" /> Konfirmasi &amp; Unduh {lic.format}
                           </Button>
                           <p className="flex gap-2 rounded-md bg-info-soft p-3 text-sm leading-6 text-info-foreground">
                             <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                            Setiap halaman diberi watermark {persona.name} ({persona.email}). File
-                            tidak untuk didistribusikan ulang.
+                            Setiap halaman diberi watermark {state.user?.nama} ({state.user?.email}).
+                            File tidak untuk didistribusikan ulang.
                           </p>
                           <DialogFooter>
                             <DialogClose asChild>

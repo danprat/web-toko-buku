@@ -1,3 +1,4 @@
+import { requireLogin } from "@/lib/guard";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -21,6 +22,7 @@ import { useAppStore } from "@/lib/store/app-store";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/penulis/")({
+  beforeLoad: ({ location }) => requireLogin(location.pathname),
   head: () => ({
     meta: [
       { title: "Ruang Penulis — Ringkasan" },
@@ -60,9 +62,8 @@ function projectCtaLabel(project: AuthorProject): string {
 function AuthorDashboardPage() {
   const { state, markNotificationRead, confirmOrderReceived } = useAppStore();
 
-  const myProjects = state.projects.filter(
-    (project) => project.writer.name === state.activeAuthorName,
-  );
+  // Bundle penulis dari server sudah terfilter per sesi.
+  const myProjects = state.projects;
   const activeProject =
     myProjects.find(
       (p) =>
@@ -75,10 +76,10 @@ function AuthorDashboardPage() {
 
   const activeStage = activeProject?.stages.find((stage) => stage.state === "aktif");
 
-  const myLedger = state.royaltyLedger.filter((e) => e.writer === state.activeAuthorName);
+  const myLedger = state.royaltyLedger;
   const totalLedgerBalance = myLedger.reduce((sum, e) => sum + e.amount, 0);
   const inProcessingPayout = state.payouts
-    .filter((p) => p.writer === state.activeAuthorName && p.status === "Menunggu transfer")
+    .filter((p) => p.status === "Menunggu transfer")
     .reduce((sum, p) => sum + p.balance, 0);
   const minPayout = state.settings.minPayout;
   const royaltyPercent = Math.max(
@@ -86,12 +87,8 @@ function AuthorDashboardPage() {
     Math.min(100, Math.round((totalLedgerBalance / minPayout) * 100)),
   );
 
-  const myExemplars = state.orders.filter(
-    (o) => o.jenis === "eksemplar_penulis" && o.buyer.name === state.activeAuthorName,
-  );
-  const myNotifications = state.notifications.filter(
-    (n) => n.audience === "penulis" && n.recipientName === state.activeAuthorName,
-  );
+  const myExemplars = state.orders.filter((o) => o.jenis === "eksemplar_penulis");
+  const myNotifications = state.notifications;
 
   return (
     <AuthorShell title="Ringkasan">

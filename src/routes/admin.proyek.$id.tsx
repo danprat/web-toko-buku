@@ -1,3 +1,4 @@
+import { requireAdminUser } from "@/lib/guard";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   AlertTriangle,
@@ -50,6 +51,7 @@ import { formatRupiah } from "@/lib/publishing-data";
 import { useAppStore } from "@/lib/store/app-store";
 
 export const Route = createFileRoute("/admin/proyek/$id")({
+  beforeLoad: ({ location }) => requireAdminUser(location.pathname),
   head: () => ({
     meta: [
       { title: "Detail Proyek — Panel Admin" },
@@ -83,8 +85,8 @@ function AdminProjectDetailPage() {
 
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
-  const [resultFile, setResultFile] = useState<{ name: string; size: string } | null>(null);
-  const [coverBFile, setCoverBFile] = useState<{ name: string; size: string } | null>(null);
+  const [resultFile, setResultFile] = useState<File | null>(null);
+  const [coverBFile, setCoverBFile] = useState<File | null>(null);
   const [coverANote, setCoverANote] = useState("Konsep tipografi minimalis");
   const [coverBNote, setCoverBNote] = useState("Konsep ilustrasi editorial");
   const [adminNote, setAdminNote] = useState("");
@@ -158,7 +160,12 @@ function AdminProjectDetailPage() {
     }
   };
 
-  const handleUploadStage = () => {
+  const ukuranLabel = (file: File) =>
+    file.size >= 1024 * 1024
+      ? `${(file.size / (1024 * 1024)).toFixed(1).replace(".", ",")} MB`
+      : `${Math.max(1, Math.round(file.size / 1024))} KB`;
+
+  const handleUploadStage = async () => {
     if (!resultFile || !adminNote.trim()) return;
     const coverOptions: CoverOption[] | undefined =
       project.status === "layout_cover"
@@ -167,7 +174,7 @@ function AdminProjectDetailPage() {
               id: "cover-a",
               label: "Alternatif A",
               fileName: resultFile.name,
-              size: resultFile.size,
+              size: ukuranLabel(resultFile),
               note: coverANote.trim() || undefined,
             },
             ...(coverBFile
@@ -176,7 +183,7 @@ function AdminProjectDetailPage() {
                     id: "cover-b",
                     label: "Alternatif B",
                     fileName: coverBFile.name,
-                    size: coverBFile.size,
+                    size: ukuranLabel(coverBFile),
                     note: coverBNote.trim() || undefined,
                   },
                 ]
@@ -184,12 +191,15 @@ function AdminProjectDetailPage() {
           ]
         : undefined;
 
-    uploadStageResult(project.id, {
-      fileName: resultFile.name,
-      size: resultFile.size,
+    const result = await uploadStageResult(project.id, {
+      file: resultFile,
       adminNote: adminNote.trim(),
       coverOptions,
     });
+    if (!result.ok) {
+      toast.error("Gagal mengunggah hasil tahap", { description: result.message });
+      return;
+    }
     setResultFile(null);
     setCoverBFile(null);
     setAdminNote("");
@@ -405,7 +415,7 @@ function AdminProjectDetailPage() {
                         {resultFile ? (
                           <span className="mt-2 inline-flex items-center gap-2 rounded-md border border-border bg-background px-3 py-1.5 text-sm">
                             <FileText className="size-4 text-primary" aria-hidden="true" />{" "}
-                            {resultFile.name} · {resultFile.size}
+                            {resultFile.name} · {ukuranLabel(resultFile)}
                           </span>
                         ) : (
                           <span className="mt-2 text-sm text-muted-foreground">
@@ -419,12 +429,7 @@ function AdminProjectDetailPage() {
                         className="hidden"
                         onChange={(event) => {
                           const f = event.target.files?.[0];
-                          if (f) {
-                            setResultFile({
-                              name: f.name,
-                              size: `${Math.max(1, Math.round(f.size / 1024))} KB`,
-                            });
-                          }
+                          if (f) setResultFile(f);
                         }}
                       />
                     </div>
@@ -447,7 +452,7 @@ function AdminProjectDetailPage() {
                             {coverBFile ? (
                               <span className="inline-flex items-center gap-2 text-sm">
                                 <FileText className="size-4 text-primary" aria-hidden="true" />{" "}
-                                {coverBFile.name} · {coverBFile.size}
+                                {coverBFile.name} · {ukuranLabel(coverBFile)}
                               </span>
                             ) : (
                               <span className="text-xs text-muted-foreground">
@@ -461,12 +466,7 @@ function AdminProjectDetailPage() {
                             className="hidden"
                             onChange={(event) => {
                               const f = event.target.files?.[0];
-                              if (f) {
-                                setCoverBFile({
-                                  name: f.name,
-                                  size: `${Math.max(1, Math.round(f.size / 1024))} KB`,
-                                });
-                              }
+                              if (f) setCoverBFile(f);
                             }}
                           />
                           {coverBFile && (
@@ -507,7 +507,7 @@ function AdminProjectDetailPage() {
                   <Button
                     className="h-12 px-6"
                     disabled={!resultFile || !adminNote.trim()}
-                    onClick={handleUploadStage}
+                    onClick={() => void handleUploadStage()}
                   >
                     <Send aria-hidden="true" /> Minta Approval Penulis
                   </Button>
@@ -581,9 +581,10 @@ function AdminProjectDetailPage() {
                     variant="outline"
                     className="h-9"
                     onClick={() => {
-                      const res = ensurePrepublishListing(project.id);
-                      if (res.ok) toast.success(res.message);
-                      else toast.error(res.message);
+                      void ensurePrepublishListing(project.id).then((res) => {
+                        if (res.ok) toast.success(res.message);
+                        else toast.error(res.message);
+                      });
                     }}
                   >
                     <Link2 className="size-3.5" aria-hidden="true" /> Buat Link Pra-Terbit

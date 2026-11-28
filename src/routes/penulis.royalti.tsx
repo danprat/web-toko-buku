@@ -1,3 +1,4 @@
+import { requireLogin } from "@/lib/guard";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Wallet } from "lucide-react";
 
@@ -18,6 +19,7 @@ import { formatDate, formatRupiah } from "@/lib/publishing-data";
 import { useAppStore } from "@/lib/store/app-store";
 
 export const Route = createFileRoute("/penulis/royalti")({
+  beforeLoad: ({ location }) => requireLogin(location.pathname),
   head: () => ({
     meta: [
       { title: "Royalti — Ruang Penulis" },
@@ -33,7 +35,7 @@ export const Route = createFileRoute("/penulis/royalti")({
 
 function RoyaltyPage() {
   const { state } = useAppStore();
-  const writerName = state.activeAuthorName;
+  const writerName = state.user?.nama ?? "";
 
   const myEntries = state.royaltyLedger.filter((e) => e.writer === writerName);
   const ledgerWithBalance = computeLedgerWithRunningBalance(myEntries);

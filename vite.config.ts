@@ -21,6 +21,7 @@ export default defineConfig((env) => {
     }),
   ];
   // Nitro builds the Worker bundle for Cloudflare (cloudflare-module) on production builds.
+  // Binding D1/R2 otomatis dibawa dari wrangler.jsonc di root oleh preset nitro.
   if (env.command === "build") plugins.push(nitro({ preset: "cloudflare-module" }));
   plugins.push(viteReact());
 

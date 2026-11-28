@@ -1,3 +1,4 @@
+import { requireLogin } from "@/lib/guard";
 import { createFileRoute } from "@tanstack/react-router";
 import { Info, Save } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -19,6 +20,7 @@ import { SHIPPING_LOCATIONS } from "@/lib/domain/state-machine";
 import { useAppStore } from "@/lib/store/app-store";
 
 export const Route = createFileRoute("/penulis/profil")({
+  beforeLoad: ({ location }) => requireLogin(location.pathname),
   head: () => ({
     meta: [
       { title: "Profil & Rekening — Ruang Penulis" },
@@ -34,8 +36,19 @@ export const Route = createFileRoute("/penulis/profil")({
 
 function ProfilePage() {
   const { state, updateAuthorProfile } = useAppStore();
-  const profile =
-    state.authorProfiles.find((a) => a.name === state.activeAuthorName) ?? state.authorProfiles[0]!;
+  // Bundle penulis menyertakan profil sesi.
+  const profile = state.authorProfiles[0] ?? {
+    name: state.user?.nama ?? "",
+    email: state.user?.email ?? "",
+    phone: state.user?.phone ?? "",
+    nik: "",
+    addressKtp: "",
+    shippingAddress: { full: "", kecamatan: "", kota: "", postal: "" },
+    bankName: "",
+    bankNumber: "",
+    bankHolder: "",
+    bankVerified: false,
+  };
 
   const [name, setName] = useState(profile.name);
   const [nik, setNik] = useState(profile.nik);
@@ -88,12 +101,10 @@ function ProfilePage() {
             toast.error("Periksa kembali NIK (16 digit) dan konfirmasi nomor rekening.");
             return;
           }
-          updateAuthorProfile({
-            name: profile.name,
-            email: email.trim(),
-            phone: phone.trim(),
+          void updateAuthorProfile({
+            namaLengkapKtp: name.trim(),
             nik: nik.trim(),
-            addressKtp: addressKtp.trim(),
+            alamat: addressKtp.trim(),
             shippingAddress: {
               full: shipFull.trim(),
               kecamatan: shipKecamatan,
@@ -103,11 +114,11 @@ function ProfilePage() {
             bankName,
             bankNumber: accountNumber.trim(),
             bankHolder: bankHolder.trim(),
-            bankVerified: profile.bankVerified,
-          });
-          toast.success("Profil & rekening tersimpan", {
-            description:
-              "Perubahan rekening otomatis masuk antrean verifikasi Admin di modul Keuangan.",
+          }).then(() => {
+            toast.success("Profil & rekening tersimpan", {
+              description:
+                "Perubahan rekening otomatis masuk antrean verifikasi Admin di modul Keuangan.",
+            });
           });
         }}
         className="grid gap-8 lg:grid-cols-[1fr_300px]"

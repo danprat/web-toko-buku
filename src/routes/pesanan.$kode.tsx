@@ -1,3 +1,4 @@
+import { requireLogin } from "@/lib/guard";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangle,
@@ -38,6 +39,7 @@ import { formatRupiah } from "@/lib/publishing-data";
 import { useAppStore } from "@/lib/store/app-store";
 
 export const Route = createFileRoute("/pesanan/$kode")({
+  beforeLoad: ({ location }) => requireLogin(location.pathname),
   head: () => ({
     meta: [
       { title: "Detail Pesanan — Ruang Naskah" },
@@ -71,9 +73,8 @@ function OrderDetailPage() {
   const [complaintReason, setComplaintReason] = useState("");
   const [complaintItems, setComplaintItems] = useState<string[]>([]);
 
-  const order = state.orders.find(
-    (o) => o.code.toUpperCase() === kode.toUpperCase() && o.buyer.name === state.activeReaderName,
-  );
+  // Bundle pembaca dari server sudah terfilter per sesi.
+  const order = state.orders.find((o) => o.code.toUpperCase() === kode.toUpperCase());
 
   if (!order) {
     return (
@@ -276,7 +277,9 @@ function OrderDetailPage() {
                 order.lastRejectReason ? "Upload ulang bukti transfer" : "Upload bukti transfer"
               }
               reference={order.payment?.invoice ?? order.code}
-              onSubmitProof={(payload) => submitOrderPaymentProof(order.code, payload)}
+              onSubmitProof={(payload, file) =>
+                submitOrderPaymentProof(order.code, payload, file)
+              }
             />
           </section>
         )}

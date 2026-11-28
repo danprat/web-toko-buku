@@ -1,0 +1,26 @@
+{
+  // Sumber kebenaran binding Cloudflare untuk Ruang Naskah.
+  // - CLI (wrangler d1 migrations apply / execute) membaca file ini.
+  // - Saat build, binding di bawah disuntikkan ke .output/server/wrangler.json
+  //   lewat opsi cloudflare.wrangler milik nitro (lihat vite.config.ts).
+  // - Di `vite dev`, getPlatformProxy() membaca file ini untuk emulasi D1/R2 lokal
+  //   (state lokal disimpan di .wrangler/state/v3).
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "danprat-web-toko-buku",
+  "compatibility_date": "2026-11-22",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ruang-naskah-db",
+      "database_id": "2048b25a-3e00-4f43-a011-cf57f760321f",
+      "migrations_dir": "drizzle"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "R2",
+      "bucket_name": "ruang-naskah-files"
+    }
+  ]
+}

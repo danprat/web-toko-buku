@@ -1,3 +1,4 @@
+import { requireAdminUser } from "@/lib/guard";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { useState } from "react";
@@ -11,6 +12,7 @@ import { formatRupiah } from "@/lib/publishing-data";
 import { useAppStore } from "@/lib/store/app-store";
 
 export const Route = createFileRoute("/admin/proyek/")({
+  beforeLoad: ({ location }) => requireAdminUser(location.pathname),
   head: () => ({
     meta: [
       { title: "Proyek — Panel Admin" },

@@ -1,3 +1,4 @@
+import { requireAdminUser } from "@/lib/guard";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Clock3, ImageIcon } from "lucide-react";
 import { useState } from "react";
@@ -20,9 +21,11 @@ import { Textarea } from "@/components/ui/textarea";
 import type { VerificationItem } from "@/lib/admin-data";
 import { formatRupiah } from "@/lib/publishing-data";
 import { useAppStore } from "@/lib/store/app-store";
+import { PratinjauBerkas } from "@/components/pratinjau-berkas";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/verifikasi")({
+  beforeLoad: ({ location }) => requireAdminUser(location.pathname),
   head: () => ({
     meta: [
       { title: "Verifikasi Pembayaran — Panel Admin" },
@@ -71,9 +74,9 @@ function VerificationPage() {
     });
   };
 
-  const handleReject = (item: VerificationItem) => {
+  const handleReject = async (item: VerificationItem) => {
     if (!rejectReason.trim()) return;
-    const { voided, attempt } = rejectPayment(item.id, rejectReason.trim());
+    const { voided, attempt } = await rejectPayment(item.id, rejectReason.trim());
     setSelectedId(null);
     setRejectOpen(false);
     setRejectReason("");
@@ -230,8 +233,8 @@ function VerificationPage() {
 
               <div className="grid gap-5 sm:grid-cols-[220px_1fr]">
                 <div>
-                  <img
-                    src={selected.proof}
+                  <PratinjauBerkas
+                    path={selected.proof}
                     alt={`Bukti transfer dari ${selected.sender.name}`}
                     className="w-full border border-border"
                   />

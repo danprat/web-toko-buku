@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
   BookOpenCheck,
   ChevronDown,
-  RotateCcw,
+  LogOut,
   Search,
   ShoppingBag,
   Trash2,
@@ -14,7 +14,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatRupiah } from "@/lib/publishing-data";
-import { DEMO_PERSONAS, useAppStore } from "@/lib/store/app-store";
+import { useAppStore } from "@/lib/store/app-store";
+import { logout } from "@/functions/api/auth-fns";
 
 type StorefrontShellProps = {
   children: ReactNode;
@@ -23,8 +24,7 @@ type StorefrontShellProps = {
 };
 
 export function StorefrontShell({ children, activePath, onSearch }: StorefrontShellProps) {
-  const { state, removeFromCart, setActiveReaderName, setActiveAuthorName, resetDemoData } =
-    useAppStore();
+  const { state, removeFromCart } = useAppStore();
   const location = useLocation();
   const navigate = useNavigate();
   const currentPath = activePath ?? location.pathname;
@@ -35,6 +35,13 @@ export function StorefrontShell({ children, activePath, onSearch }: StorefrontSh
 
   const cartCount = state.cart.reduce((sum, item) => sum + item.qty, 0);
   const cartSubtotal = state.cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+
+  const handleLogout = async () => {
+    await logout();
+    setAccountOpen(false);
+    toast.info("Anda telah keluar.");
+    window.location.assign("/sesi?keluar=1");
+  };
 
   const submitSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -52,7 +59,13 @@ export function StorefrontShell({ children, activePath, onSearch }: StorefrontSh
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2 text-xs sm:px-6 lg:px-8">
           <span>Ruang untuk membaca, menerbitkan, dan bertumbuh.</span>
           <span className="hidden sm:inline">
-            Pembaca aktif: <strong className="font-medium">{state.activeReaderName}</strong> ·{" "}
+            {state.user
+              ? (
+                <>
+                  Masuk sebagai <strong className="font-medium">{state.user.nama}</strong> ·{" "}
+                </>
+              )
+              : null}
             {state.settings.supportContact}
           </span>
         </div>
@@ -225,79 +238,80 @@ export function StorefrontShell({ children, activePath, onSearch }: StorefrontSh
 
             {accountOpen && (
               <div className="absolute right-0 top-12 z-50 w-[min(19rem,calc(100vw-2rem))] border border-border bg-popover p-2 shadow-lg">
-                <p className="px-3 py-2 text-xs font-semibold uppercase text-muted-foreground">
-                  Akun aktif: {state.activeReaderName}
-                </p>
-                <Link
-                  to="/pesanan"
-                  onClick={() => setAccountOpen(false)}
-                  className="block rounded-md px-3 py-2.5 text-sm hover:bg-accent"
-                >
-                  Pesanan Saya
-                </Link>
-                <Link
-                  to="/library"
-                  onClick={() => setAccountOpen(false)}
-                  className="block rounded-md px-3 py-2.5 text-sm hover:bg-accent"
-                >
-                  Library Digital
-                </Link>
-                <div className="my-1 border-t border-border" />
-                <p className="px-3 py-2 text-xs font-semibold uppercase text-muted-foreground">
-                  Ruang kerja
-                </p>
-                <Link
-                  to="/penulis"
-                  onClick={() => setAccountOpen(false)}
-                  className="block rounded-md px-3 py-2.5 text-sm hover:bg-accent"
-                >
-                  Dashboard penulis
-                </Link>
-                <Link
-                  to="/admin"
-                  onClick={() => setAccountOpen(false)}
-                  className="block rounded-md px-3 py-2.5 text-sm hover:bg-accent"
-                >
-                  Panel admin
-                </Link>
-                <div className="my-1 border-t border-border" />
-                <p className="px-3 py-1.5 text-xs font-semibold uppercase text-muted-foreground">
-                  Ganti persona simulasi
-                </p>
-                <div className="space-y-1 px-2 pb-1">
-                  {DEMO_PERSONAS.filter((p) => !p.isAdmin).map((persona) => (
-                    <button
-                      key={persona.name}
-                      type="button"
-                      onClick={() => {
-                        setActiveReaderName(persona.name);
-                        setActiveAuthorName(persona.name);
-                        setAccountOpen(false);
-                        toast.success(`Beralih ke akun ${persona.name}`, {
-                          description: "Akun memiliki kapabilitas ganda: belanja & menerbitkan.",
-                        });
-                      }}
-                      className={`w-full rounded-md px-2.5 py-2 text-left text-xs transition-colors hover:bg-accent ${
-                        state.activeReaderName === persona.name
-                          ? "bg-accent font-semibold text-primary"
-                          : "text-muted-foreground"
-                      }`}
+                {state.user ? (
+                  <>
+                    <p className="px-3 py-2 text-xs font-semibold uppercase text-muted-foreground">
+                      Masuk sebagai
+                    </p>
+                    <p className="px-3 pb-2 text-sm">
+                      <span className="block font-semibold">{state.user.nama}</span>
+                      <span className="block text-xs text-muted-foreground">{state.user.email}</span>
+                    </p>
+                    <Link
+                      to="/pesanan"
+                      onClick={() => setAccountOpen(false)}
+                      className="block rounded-md px-3 py-2.5 text-sm hover:bg-accent"
                     >
-                      {persona.name} ({persona.email})
+                      Pesanan Saya
+                    </Link>
+                    <Link
+                      to="/library"
+                      onClick={() => setAccountOpen(false)}
+                      className="block rounded-md px-3 py-2.5 text-sm hover:bg-accent"
+                    >
+                      Library Digital
+                    </Link>
+                    <div className="my-1 border-t border-border" />
+                    <p className="px-3 py-2 text-xs font-semibold uppercase text-muted-foreground">
+                      Ruang kerja
+                    </p>
+                    <Link
+                      to="/penulis"
+                      onClick={() => setAccountOpen(false)}
+                      className="block rounded-md px-3 py-2.5 text-sm hover:bg-accent"
+                    >
+                      Dashboard penulis
+                    </Link>
+                    {state.user.isAdmin && (
+                      <Link
+                        to="/admin"
+                        onClick={() => setAccountOpen(false)}
+                        className="block rounded-md px-3 py-2.5 text-sm hover:bg-accent"
+                      >
+                        Panel admin
+                      </Link>
+                    )}
+                    <div className="my-1 border-t border-border" />
+                    <button
+                      type="button"
+                      onClick={() => void handleLogout()}
+                      className="flex w-full items-center gap-2 rounded-md px-3 py-2.5 text-left text-sm text-danger hover:bg-accent"
+                    >
+                      <LogOut className="size-4" aria-hidden="true" /> Keluar
                     </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      resetDemoData();
-                      setAccountOpen(false);
-                      toast.info("Data simulasi dikembalikan ke kondisi awal.");
-                    }}
-                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-                  >
-                    <RotateCcw className="size-3.5" aria-hidden="true" /> Reset data simulasi
-                  </button>
-                </div>
+                  </>
+                ) : (
+                  <>
+                    <p className="px-3 py-2 text-xs font-semibold uppercase text-muted-foreground">
+                      Akun
+                    </p>
+                    <p className="px-3 pb-2 text-xs text-muted-foreground">
+                      Masuk untuk berbelanja, mengunggah naskah, dan mengakses library digital.
+                    </p>
+                    <div className="grid gap-1.5 px-2 pb-2">
+                      <Button asChild className="h-10">
+                        <Link to="/login" onClick={() => setAccountOpen(false)}>
+                          Masuk
+                        </Link>
+                      </Button>
+                      <Button asChild variant="outline" className="h-10">
+                        <Link to="/daftar" onClick={() => setAccountOpen(false)}>
+                          Daftar akun baru
+                        </Link>
+                      </Button>
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </div>

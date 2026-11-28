@@ -109,11 +109,7 @@ function BookDetailPage() {
   const alreadyLicensed =
     !isPrepublish && chosen && !isPhysical
       ? state.licenses.some(
-          (l) =>
-            l.ownerName === state.activeReaderName &&
-            l.slug === book.slug &&
-            l.format === chosen.name &&
-            l.active,
+          (l) => l.slug === book.slug && l.format === chosen.name && l.active,
         )
       : false;
 

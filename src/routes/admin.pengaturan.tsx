@@ -1,3 +1,4 @@
+import { requireAdminUser } from "@/lib/guard";
 import { createFileRoute } from "@tanstack/react-router";
 import { Plus, Save, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -21,6 +22,7 @@ import { slugify } from "@/lib/domain/state-machine";
 import { useAppStore } from "@/lib/store/app-store";
 
 export const Route = createFileRoute("/admin/pengaturan")({
+  beforeLoad: ({ location }) => requireAdminUser(location.pathname),
   head: () => ({
     meta: [
       { title: "Pengaturan — Panel Admin" },

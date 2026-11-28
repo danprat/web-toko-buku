@@ -1,3 +1,4 @@
+import { requireLogin } from "@/lib/guard";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -36,6 +37,7 @@ import { useAppStore } from "@/lib/store/app-store";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/penulis/pengajuan")({
+  beforeLoad: ({ location }) => requireLogin(location.pathname),
   validateSearch: (search: Record<string, unknown>) => ({
     ...(typeof search["paket"] === "string" ? { paket: search["paket"] } : {}),
     ...(typeof search["addons"] === "string" ? { addons: search["addons"] } : {}),
@@ -93,7 +95,7 @@ function NewSubmissionPage() {
   });
   const [form, setForm] = useState<BookFormFields>({
     title: "",
-    penName: state.activeAuthorName,
+    penName: state.user?.nama ?? "",
     category: "",
     synopsis: "",
     targetReader: "",
@@ -101,7 +103,7 @@ function NewSubmissionPage() {
     estimatedWords: "",
     notes: "",
   });
-  const [draftFile, setDraftFile] = useState<{ name: string; size: string } | null>(null);
+  const [draftFile, setDraftFile] = useState<File | null>(null);
   const [draftError, setDraftError] = useState("");
   const [errors, setErrors] = useState<FormErrors>({});
   const [createdProjectId, setCreatedProjectId] = useState<string | null>(null);
@@ -160,12 +162,13 @@ function NewSubmissionPage() {
       setDraftError("Ukuran file melebihi 50 MB. Kompres atau pisahkan volume terlebih dahulu.");
       return;
     }
-    const sizeMb =
-      file.size >= 1024 * 1024
-        ? `${(file.size / (1024 * 1024)).toFixed(1).replace(".", ",")} MB`
-        : `${Math.max(1, Math.round(file.size / 1024))} KB`;
-    setDraftFile({ name: file.name, size: sizeMb });
+    setDraftFile(file);
   };
+
+  const draftSizeLabel = (file: File) =>
+    file.size >= 1024 * 1024
+      ? `${(file.size / (1024 * 1024)).toFixed(1).replace(".", ",")} MB`
+      : `${Math.max(1, Math.round(file.size / 1024))} KB`;
 
   const chosenPackage = packages.find((plan) => plan.name === packageName);
   const billableAddOns = addOns.filter((name) => !includedAddOns.includes(name));
@@ -189,14 +192,14 @@ function NewSubmissionPage() {
     return Object.keys(next).length === 0;
   };
 
-  const submitDraft = () => {
+  const submitDraft = async () => {
     if (!validateStep2() || !draftFile) {
       toast.error("Lengkapi data buku & file draft", {
         description: "Periksa kolom yang ditandai merah sebelum membuat invoice.",
       });
       return;
     }
-    const project = createProjectSubmission({
+    const result = await createProjectSubmission({
       packageName,
       addOns: billableAddOns,
       title: form.title,
@@ -206,19 +209,25 @@ function NewSubmissionPage() {
       targetReader: form.targetReader,
       estimatedPages: Number(form.estimatedPages.replace(/[^\d]/g, "")) || undefined,
       estimatedWords: Number(form.estimatedWords.replace(/[^\d]/g, "")) || undefined,
-      draftFileName: draftFile.name,
-      draftFileSize: draftFile.size,
+      draftFile,
       notes: form.notes,
     });
-    setCreatedProjectId(project.id);
+    if (!result.ok || !result.projectId) {
+      toast.error("Pengajuan gagal dibuat", { description: result.message });
+      return;
+    }
+    setCreatedProjectId(result.projectId);
     setStep(3);
     try {
       window.localStorage.removeItem(DRAFT_STORAGE_KEY);
     } catch {
       // noop
     }
-    toast.success(`Pengajuan ${project.code} dibuat`, {
-      description: `Invoice ${project.invoice.code} terbit — transfer dalam ${state.settings.invoiceExpiryDays} hari agar produksi bisa dimulai.`,
+    const invoice = state.projects.find((p) => p.id === result.projectId)?.invoice;
+    toast.success("Pengajuan dibuat", {
+      description: invoice
+        ? `Invoice ${invoice.code} terbit — transfer dalam ${state.settings.invoiceExpiryDays} hari agar produksi bisa dimulai.`
+        : "Lanjut ke langkah pembayaran untuk menyelesaikan transfer.",
     });
   };
 
@@ -538,7 +547,7 @@ function NewSubmissionPage() {
                   {draftFile ? (
                     <span className="mt-2 inline-flex items-center gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm">
                       <FileText className="size-4 text-primary" aria-hidden="true" />{" "}
-                      {draftFile.name} · {draftFile.size}
+                      {draftFile.name} · {draftSizeLabel(draftFile)}
                     </span>
                   ) : (
                     <span className="mt-2 text-sm text-muted-foreground">
@@ -580,7 +589,7 @@ function NewSubmissionPage() {
                 <Button variant="outline" className="h-11" onClick={() => setStep(1)}>
                   <ChevronLeft aria-hidden="true" /> Kembali
                 </Button>
-                <Button className="h-12 px-6" onClick={submitDraft}>
+                <Button className="h-12 px-6" onClick={() => void submitDraft()}>
                   Buat Pengajuan &amp; Terbitkan Invoice
                 </Button>
               </div>
@@ -650,7 +659,9 @@ function NewSubmissionPage() {
                   amount={createdProject.invoice.amount}
                   title="Upload bukti transfer pengajuan"
                   reference={createdProject.invoice.code}
-                  onSubmitProof={(payload) => submitProjectPaymentProof(createdProject.id, payload)}
+                  onSubmitProof={(payload, file) =>
+                    submitProjectPaymentProof(createdProject.id, payload, file)
+                  }
                 />
               ) : (
                 <div className="border border-success/40 bg-success/10 p-5">

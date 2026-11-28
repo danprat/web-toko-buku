@@ -1,3 +1,4 @@
+import { requireAdminUser } from "@/lib/guard";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   CheckCircle2,
@@ -51,6 +52,7 @@ import { formatDate, formatRupiah } from "@/lib/publishing-data";
 import { useAppStore } from "@/lib/store/app-store";
 
 export const Route = createFileRoute("/admin/keuangan")({
+  beforeLoad: ({ location }) => requireAdminUser(location.pathname),
   head: () => ({
     meta: [
       { title: "Keuangan & Royalti — Panel Admin" },
@@ -82,11 +84,11 @@ function FinancePage() {
   const [transferTarget, setTransferTarget] = useState<PayoutRecord | null>(null);
   const [rolloverTarget, setRolloverTarget] = useState<PayoutRecord | null>(null);
   const [rolloverReason, setRolloverReason] = useState("");
-  const [transferProofName, setTransferProofName] = useState("");
+  const [transferProof, setTransferProof] = useState<File | null>(null);
   const [rekeningChecked, setRekeningChecked] = useState(false);
 
   const [refundTarget, setRefundTarget] = useState<RefundRecord | null>(null);
-  const [refundProofName, setRefundProofName] = useState("");
+  const [refundProof, setRefundProof] = useState<File | null>(null);
 
   const [ledgerWriter, setLedgerWriter] = useState("Semua");
   const [ledgerType, setLedgerType] = useState<RoyaltyLedgerType | "Semua">("Semua");
@@ -264,16 +266,17 @@ function FinancePage() {
               <Button
                 className="h-10"
                 onClick={() => {
-                  const res = generatePayoutsForPeriod(payoutPeriod);
-                  if (res.created === 0 && res.rolledOver === 0) {
-                    toast.info(
-                      `Proposal periode ${payoutPeriod} sudah lengkap atau tidak ada saldo baru.`,
-                    );
-                  } else {
-                    toast.success(`Proposal ${payoutPeriod} digenerate`, {
-                      description: `${res.created} siap transfer · ${res.rolledOver} rolled over (di bawah ambang / rekening belum diverifikasi).`,
-                    });
-                  }
+                  void generatePayoutsForPeriod(payoutPeriod).then((res) => {
+                    if (res.created === 0 && res.rolledOver === 0) {
+                      toast.info(
+                        `Proposal periode ${payoutPeriod} sudah lengkap atau tidak ada saldo baru.`,
+                      );
+                    } else {
+                      toast.success(`Proposal ${payoutPeriod} digenerate`, {
+                        description: `${res.created} siap transfer · ${res.rolledOver} rolled over (di bawah ambang / rekening belum diverifikasi).`,
+                      });
+                    }
+                  });
                 }}
               >
                 <FileDown aria-hidden="true" /> Generate payout {payoutPeriod}
@@ -522,7 +525,7 @@ function FinancePage() {
                           className="h-9"
                           onClick={() => {
                             setRefundTarget(refund);
-                            setRefundProofName("");
+                            setRefundProof(null);
                           }}
                         >
                           Upload Bukti &amp; Selesaikan
@@ -719,7 +722,7 @@ function FinancePage() {
                 <input
                   id="payout-proof"
                   type="file"
-                  onChange={(event) => setTransferProofName(event.target.files?.[0]?.name ?? "")}
+                  onChange={(event) => setTransferProof(event.target.files?.[0] ?? null)}
                   className="mt-1.5 w-full text-sm text-muted-foreground file:mr-3 file:h-10 file:border-0 file:bg-secondary file:px-4 file:text-sm file:font-medium"
                 />
               </div>
@@ -741,13 +744,13 @@ function FinancePage() {
             </Button>
             <Button
               className="h-11"
-              disabled={!transferProofName || !rekeningChecked}
+              disabled={!transferProof || !rekeningChecked}
               onClick={() => {
                 if (transferTarget) {
-                  markPayoutPaid(transferTarget.id, transferProofName);
+                  void markPayoutPaid(transferTarget.id, transferProof ?? undefined);
                 }
                 setTransferTarget(null);
-                setTransferProofName("");
+                setTransferProof(null);
                 setRekeningChecked(false);
                 toast.success("Payout ditandai dibayar", {
                   description:
@@ -834,7 +837,7 @@ function FinancePage() {
                 <input
                   id="refund-proof-file"
                   type="file"
-                  onChange={(e) => setRefundProofName(e.target.files?.[0]?.name ?? "")}
+                  onChange={(e) => setRefundProof(e.target.files?.[0] ?? null)}
                   className="mt-1.5 w-full text-sm text-muted-foreground file:mr-3 file:h-10 file:border-0 file:bg-secondary file:px-4 file:text-sm file:font-medium"
                 />
               </div>
@@ -846,10 +849,10 @@ function FinancePage() {
             </Button>
             <Button
               className="h-11"
-              disabled={!refundProofName}
+              disabled={!refundProof}
               onClick={() => {
                 if (refundTarget) {
-                  completeRefund(refundTarget.code, refundProofName);
+                  void completeRefund(refundTarget.code, refundProof ?? undefined);
                 }
                 setRefundTarget(null);
                 toast.success("Refund selesai & bukti transfer tersimpan");

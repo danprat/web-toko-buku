@@ -1,3 +1,4 @@
+import { requireLogin } from "@/lib/guard";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -43,6 +44,7 @@ import { useAppStore } from "@/lib/store/app-store";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/checkout")({
+  beforeLoad: ({ location }) => requireLogin(location.pathname),
   head: () => ({
     meta: [
       { title: "Checkout — Ruang Naskah" },
@@ -220,8 +222,8 @@ function CheckoutPage() {
     }
   };
 
-  const handleCreateOrder = () => {
-    const order = createOrder({
+  const handleCreateOrder = async () => {
+    const result = await createOrder({
       ...(hasPhysical
         ? {
             address: {
@@ -237,8 +239,12 @@ function CheckoutPage() {
         : {}),
       shippingCost,
     });
-    setCreatedOrderCode(order.code);
-    toast.success(`Pesanan ${order.code} dibuat`, {
+    if (!result.ok || !result.order) {
+      toast.error("Gagal membuat pesanan", { description: result.message });
+      return;
+    }
+    setCreatedOrderCode(result.order.code);
+    toast.success(`Pesanan ${result.order.code} dibuat`, {
       description: `Selesaikan transfer sebelum batas waktu ${state.settings.orderExpiryHours} jam.`,
     });
   };
@@ -259,7 +265,7 @@ function CheckoutPage() {
         <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
           <BadgeCheck className="size-4 text-success" aria-hidden="true" />
           Masuk sebagai{" "}
-          <span className="font-medium text-foreground">{state.activeReaderName}</span> — lisensi
+          <span className="font-medium text-foreground">{state.user?.nama ?? ""}</span> — lisensi
           digital &amp; riwayat terikat akun.
         </p>
 
@@ -803,9 +809,10 @@ function CheckoutPage() {
                                 variant="outline"
                                 className="h-10"
                                 onClick={() => {
-                                  const res = extendOrderDeadline(createdOrder.code);
-                                  if (res.ok) toast.success(res.message);
-                                  else toast.error(res.message);
+                                  void extendOrderDeadline(createdOrder.code).then((res) => {
+                                    if (res.ok) toast.success(res.message);
+                                    else toast.error(res.message);
+                                  });
                                 }}
                               >
                                 Perpanjang {state.settings.orderExpiryHours} jam (maks. 1×)
@@ -836,8 +843,8 @@ function CheckoutPage() {
                       <UploadBukti
                         amount={createdOrder.total}
                         reference={createdOrder.payment?.invoice ?? createdOrder.code}
-                        onSubmitProof={(payload) =>
-                          submitOrderPaymentProof(createdOrder.code, payload)
+                        onSubmitProof={(payload, file) =>
+                          submitOrderPaymentProof(createdOrder.code, payload, file)
                         }
                       />
                     </>

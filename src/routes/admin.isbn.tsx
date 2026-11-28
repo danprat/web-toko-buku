@@ -1,3 +1,4 @@
+import { requireAdminUser } from "@/lib/guard";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   AlarmClock,
@@ -25,6 +26,7 @@ import { useAppStore } from "@/lib/store/app-store";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/isbn")({
+  beforeLoad: ({ location }) => requireAdminUser(location.pathname),
   head: () => ({
     meta: [
       { title: "ISBN — Panel Admin" },
@@ -106,8 +108,7 @@ function IsbnPage() {
               const pendingOver14 =
                 row.status === "Diajukan" &&
                 row.submittedAt !== "—" &&
-                (new Date(state.todayIso).getTime() - new Date(row.submittedAt).getTime()) /
-                  86400000 >
+                (Date.now() - new Date(row.submittedAt).getTime()) / 86400000 >
                   14;
 
               return (
@@ -185,9 +186,10 @@ function IsbnPage() {
                           variant="outline"
                           className="h-8 text-xs"
                           onClick={() => {
-                            const res = ensurePrepublishListing(row.projectId);
-                            if (res.ok) toast.success(res.message);
-                            else toast.error(res.message);
+                            void ensurePrepublishListing(row.projectId).then((res) => {
+                              if (res.ok) toast.success(res.message);
+                              else toast.error(res.message);
+                            });
                           }}
                         >
                           <Link2 className="size-3.5" aria-hidden="true" /> Buat Link Pra-Terbit
@@ -262,16 +264,17 @@ function IsbnPage() {
                           size="sm"
                           className="h-9"
                           onClick={() => {
-                            const res = markIsbnSubmitted(row.projectCode);
-                            if (res.ok) {
-                              toast.success("Status ISBN: Diajukan ke Perpusnas", {
-                                description: res.message,
-                              });
-                            } else {
-                              toast.error("Syarat link Perpusnas belum lengkap", {
-                                description: res.message,
-                              });
-                            }
+                            void markIsbnSubmitted(row.projectCode).then((res) => {
+                              if (res.ok) {
+                                toast.success("Status ISBN: Diajukan ke Perpusnas", {
+                                  description: res.message,
+                                });
+                              } else {
+                                toast.error("Syarat link Perpusnas belum lengkap", {
+                                  description: res.message,
+                                });
+                              }
+                            });
                           }}
                         >
                           <Send className="size-3.5" aria-hidden="true" /> Tandai Diajukan
@@ -284,9 +287,10 @@ function IsbnPage() {
                           className="h-9"
                           disabled={!row.isbnCetak.trim() && !row.isbnDigital.trim()}
                           onClick={() => {
-                            const res = markIsbnIssuedAndReady(row.projectCode);
-                            if (res.ok) toast.success(res.message);
-                            else toast.error(res.message);
+                            void markIsbnIssuedAndReady(row.projectCode).then((res) => {
+                              if (res.ok) toast.success(res.message);
+                              else toast.error(res.message);
+                            });
                           }}
                         >
                           <Check aria-hidden="true" /> ISBN Terbit → Siap Terbit

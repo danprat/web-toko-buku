@@ -1,0 +1,447 @@
+// Admin toko: editor buku/format, penerbitan proyek (buku terbit + eksemplar penulis),
+// CRUD paket/add-on/rekening, dan update settings skalar.
+
+import { createServerFn } from "@tanstack/react-start";
+import { and, eq } from "drizzle-orm";
+import { z } from "zod";
+import { canActivateFormat, slugify } from "@/lib/domain/state-machine";
+import type { BankAccount, PublishingAddOn, PublishingPackage } from "@/lib/publishing-data";
+import { getDb, getR2, type Db } from "../../server/db";
+import { requireAdmin } from "../../server/auth";
+import { getSettings, SETTINGS_DEFAULTS, updateSettings } from "../../server/settings";
+import { audit, notifyUser } from "../../server/api/helpers";
+import {
+  addon as addonTable,
+  authorProfiles as profilesTable,
+  bukuToko,
+  formatBuku,
+  isbnPengajuan as isbnTable,
+  paket as paketTable,
+  pesanan as pesananTable,
+  pesananItem as pesananItemTable,
+  proyekBuku,
+  rekeningBank,
+} from "../../server/schema";
+import { kodeEksemplar } from "../../server/codes";
+
+const bookFormatSchema = z.object({
+  name: z.enum(["Cetak", "PDF", "EPUB"]),
+  price: z.number(),
+  discountPrice: z.number().optional(),
+  weightGram: z.number().optional(),
+  isbn: z.string().optional(),
+  masterFile: z.string().optional(),
+  active: z.boolean(),
+});
+
+const bookSchema = z.object({
+  isNew: z.boolean(),
+  book: z.object({
+    slug: z.string(),
+    proyekId: z.string().optional(),
+    title: z.string(),
+    author: z.string(),
+    publisher: z.string().optional(),
+    category: z.string(),
+    cover: z.string(),
+    highlight: z.string().optional(),
+    synopsis: z.string(),
+    description: z.string(),
+    pages: z.number().optional(),
+    dimensions: z.string().optional(),
+    isbnCetak: z.string().optional(),
+    isbnDigital: z.string().optional(),
+    status: z.enum(["draft", "pra_terbit", "terbit", "arsip"]),
+    royaltyRate: z.object({ cetak: z.number(), digital: z.number() }),
+    formats: z.array(bookFormatSchema),
+  }),
+});
+
+type BookInput = z.infer<typeof bookSchema>["book"];
+
+// ---------- persist buku + format (internal, dipakai saveBook & publish) ----------
+
+async function persistBook(db: Db, input: BookInput, adminId: string, now: number): Promise<{ ok: boolean; message: string }> {
+  for (const f of input.formats.filter((f) => f.active)) {
+    const verdict = canActivateFormat({
+      name: f.name,
+      price: f.price,
+      isbn: f.isbn ?? "",
+      masterFile: f.masterFile ?? "",
+      weightGram: f.weightGram,
+    });
+      if (!verdict.ok) return { ok: false, message: `Format ${f.name}: ${verdict.reason}` };
+    }
+    const activeCount = input.formats.filter((f) => f.active).length;
+  if (input.status === "terbit" && activeCount === 0) {
+    return { ok: false, message: "Aktifkan minimal satu format sebelum status terbit." };
+  }
+
+  const [existing] = await db.select().from(bukuToko).where(eq(bukuToko.slug, input.slug)).limit(1);
+  const bukuValues = {
+    ...(input.proyekId ? { proyekId: input.proyekId } : {}),
+    judul: input.title,
+    penulis: input.author,
+    penerbit: input.publisher || SETTINGS_DEFAULTS.brandName,
+    slug: input.slug,
+    kategori: input.category,
+    sinopsis: input.synopsis,
+    deskripsi: input.description,
+    coverPath: input.cover || "/covers/fiksi-fajar.png",
+    ...(input.highlight ? { highlight: input.highlight } : { highlight: null }),
+    isbnCetak: input.isbnCetak || null,
+    isbnDigital: input.isbnDigital || null,
+    halaman: input.pages ?? null,
+    dimensi: input.dimensions ?? null,
+    status: input.status,
+    royaltiCetak: input.royaltyRate.cetak,
+    royaltiDigital: input.royaltyRate.digital,
+    ...(input.status === "terbit" && !existing?.terbitAt ? { terbitAt: now } : {}),
+    updatedAt: now,
+  };
+
+  let bukuId: string;
+  if (existing) {
+    await db.update(bukuToko).set(bukuValues).where(eq(bukuToko.id, existing.id));
+    bukuId = existing.id;
+    await db.delete(formatBuku).where(eq(formatBuku.bukuTokoId, existing.id));
+  } else {
+    const [created] = await db
+      .insert(bukuToko)
+      .values({ ...bukuValues, createdAt: now })
+      .returning();
+    if (!created) return { ok: false, message: "Gagal menyimpan buku." };
+    bukuId = created.id;
+  }
+
+  await db.insert(formatBuku).values(
+    input.formats.map((f) => ({
+      bukuTokoId: bukuId,
+      format: f.name,
+      harga: f.price,
+      ...(f.discountPrice ? { hargaDiskon: f.discountPrice } : {}),
+      ...(f.weightGram ? { beratGram: f.weightGram } : {}),
+      ...(f.isbn ? { isbn: f.isbn } : {}),
+      ...(f.masterFile ? { fileMasterPath: f.masterFile } : {}),
+      aktif: f.active,
+      createdAt: now,
+      updatedAt: now,
+    })),
+  );
+
+  await audit(db, {
+    userId: adminId,
+    aksi: existing ? "update_buku" : "buat_buku",
+    entitas: "buku_toko",
+    entitasId: input.slug,
+  });
+  return { ok: true, message: `Buku "${input.title}" tersimpan.` };
+}
+
+async function createExemplarOrder(
+  db: Db,
+  input: { proyekId: string; userId: string; slug: string; judul: string; qty: number },
+): Promise<string> {
+  const kode = await kodeEksemplar(db);
+  const now = Date.now();
+  const [profile] = await db
+    .select()
+    .from(profilesTable)
+    .where(eq(profilesTable.userId, input.userId))
+    .limit(1);
+  const [pesanan] = await db
+    .insert(pesananTable)
+    .values({
+      kode,
+      userId: input.userId,
+      jenis: "eksemplar_penulis",
+      proyekId: input.proyekId,
+      status: "dibayar",
+      subtotal: 0,
+      ongkir: 0,
+      total: 0,
+      ...(profile?.alamatPengiriman
+        ? {
+            alamatSnapshot: {
+              nama: "",
+              phone: "",
+              full: profile.alamatPengiriman.full,
+              kecamatan: profile.alamatPengiriman.kecamatan,
+              kota: profile.alamatPengiriman.kota,
+              postal: profile.alamatPengiriman.postal,
+            },
+          }
+        : {}),
+      beratTotalGram: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .returning();
+  if (!pesanan) return kode;
+  const [buku] = await db.select().from(bukuToko).where(eq(bukuToko.slug, input.slug)).limit(1);
+  const [fmt] = buku
+    ? await db
+        .select()
+        .from(formatBuku)
+        .where(and(eq(formatBuku.bukuTokoId, buku.id), eq(formatBuku.format, "Cetak")))
+        .limit(1)
+    : [];
+  if (fmt) {
+    await db.insert(pesananItemTable).values({
+      pesananId: pesanan.id,
+      formatBukuId: fmt.id,
+      jenis: "fisik",
+      slugSnapshot: input.slug,
+      judulSnapshot: input.judul,
+      formatSnapshot: "Cetak",
+      hargaSnapshot: 0,
+      qty: input.qty,
+      statusCetak: "-",
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+  return kode;
+}
+
+// ---------- server functions ----------
+
+export const saveBook = createServerFn({ method: "POST" })
+  .validator((input: unknown) => bookSchema.parse(input))
+  .handler(async ({ data }): Promise<{ ok: boolean; message: string }> => {
+    const admin = await requireAdmin();
+    const db = await getDb();
+    return persistBook(db, data.book, admin.id, Date.now());
+  });
+
+export const publishProjectToStore = createServerFn({ method: "POST" })
+  .validator((input: unknown) => bookSchema.parse(input))
+  .handler(async ({ data }): Promise<{ ok: boolean; message: string }> => {
+    const admin = await requireAdmin();
+    const db = await getDb();
+    const input = data.book;
+    const proyekId = input.proyekId ?? "";
+    const [proyek] = await db.select().from(proyekBuku).where(eq(proyekBuku.id, proyekId)).limit(1);
+    if (!proyek) return { ok: false, message: "Proyek tidak ditemukan." };
+
+    const activeFormats = input.formats.filter((f) => f.active);
+    if (activeFormats.length === 0) {
+      return { ok: false, message: "Aktifkan minimal satu format buku sebelum menerbitkan." };
+    }
+
+    const [proyekPaket] = proyek.paketId
+      ? await db.select().from(paketTable).where(eq(paketTable.id, proyek.paketId)).limit(1)
+      : [];
+    const copies = proyekPaket?.eksemplarCetak ?? 5;
+
+    // Pertahankan slug yang sudah terdaftar di Perpusnas RI agar link tidak pernah patah.
+    const [existingBook] = await db
+      .select()
+      .from(bukuToko)
+      .where(eq(bukuToko.proyekId, proyek.id))
+      .limit(1);
+    const slug = (existingBook?.slug ?? slugify(input.title)) || input.slug;
+
+    const now = Date.now();
+    const persist = await persistBook(
+      db,
+      { ...input, slug, proyekId: proyek.id, status: "terbit" },
+      admin.id,
+      now,
+    );
+    if (!persist.ok) return persist;
+
+    const exemplarKode = await createExemplarOrder(db, {
+      proyekId: proyek.id,
+      userId: proyek.userId,
+      slug,
+      judul: input.title,
+      qty: copies,
+    });
+
+    await db
+      .update(proyekBuku)
+      .set({
+        status: "terbit",
+        estimasi: `Buku live di toko sejak ${new Date(now).toISOString().slice(0, 10)}. Pesanan eksemplar penulis (${copies} eks — ${exemplarKode}) masuk antrean cetak POD.`,
+        updatedAt: now,
+      })
+      .where(eq(proyekBuku.id, proyek.id));
+    await db
+      .update(isbnTable)
+      .set({ productSlug: slug, updatedAt: now })
+      .where(eq(isbnTable.proyekId, proyek.id));
+
+    await notifyUser(db, proyek.userId, {
+      judul: `Selamat! "${input.title}" resmi terbit`,
+      isi: `Live di toko. ${copies} eksemplar cetak Anda (${exemplarKode}) masuk antrean POD.`,
+      link: `/buku/${slug}`,
+    });
+    await audit(db, {
+      userId: admin.id,
+      aksi: "terbitkan_buku",
+      entitas: "proyek_buku",
+      entitasId: proyek.kode,
+      payload: { slug, eksemplar: copies },
+    });
+    return {
+      ok: true,
+      message: `"${input.title}" resmi terbit! Pesanan internal ${exemplarKode} (${copies} eksemplar penulis) otomatis dibuat.`,
+    };
+  });
+
+// ---------- settings & master data ----------
+
+export const updatePlatformSettings = createServerFn({ method: "POST" })
+  .validator((input: unknown) => z.record(z.string(), z.unknown()).parse(input))
+  .handler(async ({ data }): Promise<{ ok: boolean; message: string }> => {
+    const admin = await requireAdmin();
+    const db = await getDb();
+    await updateSettings(db, data);
+    await audit(db, { userId: admin.id, aksi: "update_settings", entitas: "pengaturan", payload: data });
+    return { ok: true, message: "Pengaturan tersimpan." };
+  });
+
+export const syncPackages = createServerFn({ method: "POST" })
+  .validator((input: unknown) => z.array(z.unknown()).parse(input))
+  .handler(async ({ data }): Promise<{ ok: boolean; message: string }> => {
+    await requireAdmin();
+    const db = await getDb();
+    const rows = data as PublishingPackage[];
+    const now = Date.now();
+    await db.delete(paketTable);
+    await db.insert(paketTable).values(
+      rows.map((p, i) => ({
+        kode: p.code,
+        nama: p.name,
+        deskripsi: p.description,
+        harga: p.price,
+        fitur: p.features,
+        eksemplarCetak: p.exemplarCopies,
+        royaltiCetak: SETTINGS_DEFAULTS.defaultRoyaltyCetak,
+        royaltiDigital: SETTINGS_DEFAULTS.defaultRoyaltyDigital,
+        includedAddons: p.includedAddOns,
+        populer: p.popular === true,
+        urutan: i,
+        createdAt: now,
+        updatedAt: now,
+      })),
+    );
+    return { ok: true, message: "Paket tersimpan." };
+  });
+
+export const syncAddOns = createServerFn({ method: "POST" })
+  .validator((input: unknown) => z.array(z.unknown()).parse(input))
+  .handler(async ({ data }): Promise<{ ok: boolean; message: string }> => {
+    await requireAdmin();
+    const db = await getDb();
+    const rows = data as PublishingAddOn[];
+    const now = Date.now();
+    await db.delete(addonTable);
+    await db.insert(addonTable).values(
+      rows.map((a) => ({
+        kode: a.id,
+        nama: a.name,
+        deskripsi: a.detail,
+        harga: a.price,
+        aktif: true,
+        createdAt: now,
+        updatedAt: now,
+      })),
+    );
+    return { ok: true, message: "Add-on tersimpan." };
+  });
+
+export const syncBankAccounts = createServerFn({ method: "POST" })
+  .validator((input: unknown) => z.array(z.unknown()).parse(input))
+  .handler(async ({ data }): Promise<{ ok: boolean; message: string }> => {
+    await requireAdmin();
+    const db = await getDb();
+    const rows = data as BankAccount[];
+    const now = Date.now();
+    await db.delete(rekeningBank);
+    await db.insert(rekeningBank).values(
+      rows.map((b) => ({
+        kode: b.id,
+        bankNama: b.bank,
+        noRekening: b.number,
+        atasNama: b.holder,
+        aktif: b.active,
+        createdAt: now,
+        updatedAt: now,
+      })),
+    );
+    return { ok: true, message: "Rekening bank tersimpan." };
+  });
+
+export const getFullSettings = createServerFn({ method: "GET" }).handler(async () => {
+  await requireAdmin();
+  const db = await getDb();
+  return getSettings(db);
+});
+
+// Upload file master per format buku langsung ke R2:
+// Cetak → print-masters/…, PDF/EPUB → ebook-masters/…
+// file_master_path menyimpan kunci R2 penuh (unduhan lisensi memakai kunci itu).
+export const uploadBookMaster = createServerFn({ method: "POST" })
+  .validator((input: unknown) => input)
+  .handler(async ({ data }): Promise<{ ok: boolean; message: string; key?: string }> => {
+    const admin = await requireAdmin();
+    const db = await getDb();
+    const fd = data as FormData;
+    const slug = String(fd.get("slug") ?? "");
+    const formatName = String(fd.get("format") ?? "");
+    const file = fd.get("file");
+
+    if (!(file instanceof File) || file.size === 0) {
+      return { ok: false, message: "Pilih file terlebih dahulu." };
+    }
+    if (file.size > 50 * 1024 * 1024) {
+      return { ok: false, message: "Ukuran file maksimal 50 MB." };
+    }
+    const [buku] = await db.select().from(bukuToko).where(eq(bukuToko.slug, slug)).limit(1);
+    if (!buku) return { ok: false, message: "Buku tidak ditemukan." };
+    const fmtName = formatName as "Cetak" | "PDF" | "EPUB";
+    const [fmt] = await db
+      .select()
+      .from(formatBuku)
+      .where(and(eq(formatBuku.bukuTokoId, buku.id), eq(formatBuku.format, fmtName)))
+      .limit(1);
+    if (!fmt) return { ok: false, message: `Format ${formatName} belum ada.` };
+
+    const lower = file.name.toLowerCase();
+    const isPdf = lower.endsWith(".pdf") || file.type === "application/pdf";
+    const isEpub = lower.endsWith(".epub") || file.type === "application/epub+zip";
+    if (fmtName === "Cetak" && !isPdf) {
+      return { ok: false, message: "File siap-cetak harus PDF." };
+    }
+    if (fmtName === "PDF" && !isPdf) {
+      return { ok: false, message: "File format PDF harus berkas .pdf." };
+    }
+    if (fmtName === "EPUB" && !isEpub) {
+      return { ok: false, message: "File format EPUB harus berkas .epub." };
+    }
+
+    const ext = isEpub ? "epub" : "pdf";
+    const prefix = fmtName === "Cetak" ? "print-masters" : "ebook-masters";
+    const key = `${prefix}/${buku.slug}-${fmtName.toLowerCase()}-${Date.now()}.${ext}`;
+    const r2 = await getR2();
+    await r2.put(key, await file.arrayBuffer(), {
+      httpMetadata: { contentType: isEpub ? "application/epub+zip" : "application/pdf" },
+    });
+
+    const now = Date.now();
+    await db
+      .update(formatBuku)
+      .set({ fileMasterPath: key, updatedAt: now })
+      .where(eq(formatBuku.id, fmt.id));
+
+    await audit(db, {
+      userId: admin.id,
+      aksi: "upload_master_buku",
+      entitas: "format_buku",
+      entitasId: `${buku.slug}/${fmtName}`,
+      payload: { key, size: file.size },
+    });
+    return { ok: true, message: `File master ${fmtName} terunggah ke R2.`, key };
+  });

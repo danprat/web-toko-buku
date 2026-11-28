@@ -1,3 +1,4 @@
+import { requireLogin } from "@/lib/guard";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   AlertTriangle,
@@ -51,6 +52,7 @@ import { useAppStore } from "@/lib/store/app-store";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/penulis/proyek/$id")({
+  beforeLoad: ({ location }) => requireLogin(location.pathname),
   head: () => ({
     meta: [
       { title: "Detail Proyek — Ruang Penulis" },
@@ -86,13 +88,12 @@ function ProjectDetailPage() {
     addThreadMessage,
   } = useAppStore();
 
-  const project = state.projects.find(
-    (p) => p.id.toLowerCase() === id.toLowerCase() && p.writer.name === state.activeAuthorName,
-  );
+  // Bundle penulis dari server sudah terfilter per sesi.
+  const project = state.projects.find((p) => p.id.toLowerCase() === id.toLowerCase());
 
   const [revisiOpen, setRevisiOpen] = useState(false);
   const [revisiText, setRevisiText] = useState("");
-  const [revisiFile, setRevisiFile] = useState<{ name: string; size: string } | null>(null);
+  const [revisiFile, setRevisiFile] = useState<File | null>(null);
   const [chosenCoverId, setChosenCoverId] = useState("");
   const [proofChecks, setProofChecks] = useState<boolean[]>([false, false, false]);
   const [copied, setCopied] = useState("");
@@ -148,16 +149,20 @@ function ProjectDetailPage() {
     }
   };
 
-  const handleApprove = () => {
-    approveProjectStage(project.id, hasCoverOptions ? { chosenCoverId } : undefined);
+  const handleApprove = async () => {
+    const result = await approveProjectStage(project.id, hasCoverOptions ? { chosenCoverId } : undefined);
+    if (!result.ok) {
+      toast.error("Gagal menyetujui tahap", { description: result.message });
+      return;
+    }
     toast.success(`${stageLabel} disetujui`, {
       description: "Tahap terkunci. Proyek otomatis maju ke tahap berikutnya.",
     });
   };
 
-  const handleSubmitRevisi = () => {
+  const handleSubmitRevisi = async () => {
     if (!revisiText.trim()) return;
-    requestProjectRevision(project.id, revisiText.trim(), revisiFile ?? undefined);
+    await requestProjectRevision(project.id, revisiText.trim(), revisiFile ?? undefined);
     setRevisiOpen(false);
     setRevisiText("");
     setRevisiFile(null);
@@ -176,7 +181,7 @@ function ProjectDetailPage() {
       file.size >= 1024 * 1024
         ? `${(file.size / (1024 * 1024)).toFixed(1).replace(".", ",")} MB`
         : `${Math.max(1, Math.round(file.size / 1024))} KB`;
-    replaceProjectDraft(project.id, file.name, size);
+    void replaceProjectDraft(project.id, file);
     toast.success("File draft diperbarui", { description: file.name });
   };
 
@@ -310,7 +315,9 @@ function ProjectDetailPage() {
             <UploadBukti
               amount={project.invoice.amount}
               reference={project.invoice.code}
-              onSubmitProof={(payload) => submitProjectPaymentProof(project.id, payload)}
+              onSubmitProof={(payload, file) =>
+                submitProjectPaymentProof(project.id, payload, file)
+              }
             />
           </section>
         )}
@@ -544,7 +551,9 @@ function ProjectDetailPage() {
                 amount={inv.amount}
                 title={`Upload bukti transfer ${inv.code}`}
                 reference={inv.code}
-                onSubmitProof={(payload) => submitScopeInvoiceProof(project.id, inv.code, payload)}
+                onSubmitProof={(payload, file) =>
+                      submitScopeInvoiceProof(project.id, inv.code, payload, file)
+                    }
               />
             )}
           </section>
@@ -672,7 +681,7 @@ function ProjectDetailPage() {
                   </AlertDialogHeader>
                   <AlertDialogFooter>
                     <AlertDialogCancel>Periksa lagi</AlertDialogCancel>
-                    <AlertDialogAction onClick={handleApprove}>Ya, setuju</AlertDialogAction>
+                    <AlertDialogAction onClick={() => void handleApprove()}>Ya, setuju</AlertDialogAction>
                   </AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>
@@ -703,12 +712,7 @@ function ProjectDetailPage() {
                     className="hidden"
                     onChange={(event) => {
                       const f = event.target.files?.[0];
-                      if (f) {
-                        setRevisiFile({
-                          name: f.name,
-                          size: `${Math.max(1, Math.round(f.size / 1024))} KB`,
-                        });
-                      }
+                      if (f) setRevisiFile(f);
                     }}
                     aria-label="Lampirkan file penandaan"
                   />
@@ -723,7 +727,11 @@ function ProjectDetailPage() {
                     </Button>
                     {revisiFile && (
                       <span className="truncate text-sm text-muted-foreground">
-                        {revisiFile.name} ({revisiFile.size})
+                        {revisiFile.name} (
+                        {revisiFile.size >= 1024 * 1024
+                          ? `${(revisiFile.size / (1024 * 1024)).toFixed(1).replace(".", ",")} MB`
+                          : `${Math.max(1, Math.round(revisiFile.size / 1024))} KB`}
+                        )
                       </span>
                     )}
                   </div>
@@ -734,7 +742,7 @@ function ProjectDetailPage() {
                     <Button
                       className="h-11"
                       disabled={!revisiText.trim()}
-                      onClick={handleSubmitRevisi}
+                      onClick={() => void handleSubmitRevisi()}
                     >
                       Kirim revisi
                     </Button>

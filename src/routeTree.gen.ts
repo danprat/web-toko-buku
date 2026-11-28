@@ -11,9 +11,12 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CheckoutRouteImport } from './routes/checkout'
+import { Route as DaftarRouteImport } from './routes/daftar'
 import { Route as JasaPenerbitanRouteImport } from './routes/jasa-penerbitan'
 import { Route as KatalogRouteImport } from './routes/katalog'
 import { Route as LibraryRouteImport } from './routes/library'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as SesiRouteImport } from './routes/sesi'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminIsbnRouteImport } from './routes/admin.isbn'
 import { Route as AdminKeuanganRouteImport } from './routes/admin.keuangan'
@@ -44,6 +47,11 @@ const CheckoutRoute = CheckoutRouteImport.update({
   path: '/checkout',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DaftarRoute = DaftarRouteImport.update({
+  id: '/daftar',
+  path: '/daftar',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const JasaPenerbitanRoute = JasaPenerbitanRouteImport.update({
   id: '/jasa-penerbitan',
   path: '/jasa-penerbitan',
@@ -57,6 +65,16 @@ const KatalogRoute = KatalogRouteImport.update({
 const LibraryRoute = LibraryRouteImport.update({
   id: '/library',
   path: '/library',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SesiRoute = SesiRouteImport.update({
+  id: '/sesi',
+  path: '/sesi',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
@@ -158,9 +176,12 @@ const AdminTokoBukuBukuIdRoute = AdminTokoBukuBukuIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/checkout': typeof CheckoutRoute
+  '/daftar': typeof DaftarRoute
   '/jasa-penerbitan': typeof JasaPenerbitanRoute
   '/katalog': typeof KatalogRoute
   '/library': typeof LibraryRoute
+  '/login': typeof LoginRoute
+  '/sesi': typeof SesiRoute
   '/admin/isbn': typeof AdminIsbnRoute
   '/admin/keuangan': typeof AdminKeuanganRoute
   '/admin/pengaturan': typeof AdminPengaturanRoute
@@ -184,9 +205,12 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/checkout': typeof CheckoutRoute
+  '/daftar': typeof DaftarRoute
   '/jasa-penerbitan': typeof JasaPenerbitanRoute
   '/katalog': typeof KatalogRoute
   '/library': typeof LibraryRoute
+  '/login': typeof LoginRoute
+  '/sesi': typeof SesiRoute
   '/admin/isbn': typeof AdminIsbnRoute
   '/admin/keuangan': typeof AdminKeuanganRoute
   '/admin/pengaturan': typeof AdminPengaturanRoute
@@ -211,9 +235,12 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/checkout': typeof CheckoutRoute
+  '/daftar': typeof DaftarRoute
   '/jasa-penerbitan': typeof JasaPenerbitanRoute
   '/katalog': typeof KatalogRoute
   '/library': typeof LibraryRoute
+  '/login': typeof LoginRoute
+  '/sesi': typeof SesiRoute
   '/admin/isbn': typeof AdminIsbnRoute
   '/admin/keuangan': typeof AdminKeuanganRoute
   '/admin/pengaturan': typeof AdminPengaturanRoute
@@ -239,9 +266,12 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/checkout'
+    | '/daftar'
     | '/jasa-penerbitan'
     | '/katalog'
     | '/library'
+    | '/login'
+    | '/sesi'
     | '/admin/isbn'
     | '/admin/keuangan'
     | '/admin/pengaturan'
@@ -265,9 +295,12 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/checkout'
+    | '/daftar'
     | '/jasa-penerbitan'
     | '/katalog'
     | '/library'
+    | '/login'
+    | '/sesi'
     | '/admin/isbn'
     | '/admin/keuangan'
     | '/admin/pengaturan'
@@ -291,9 +324,12 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/checkout'
+    | '/daftar'
     | '/jasa-penerbitan'
     | '/katalog'
     | '/library'
+    | '/login'
+    | '/sesi'
     | '/admin/isbn'
     | '/admin/keuangan'
     | '/admin/pengaturan'
@@ -318,9 +354,12 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CheckoutRoute: typeof CheckoutRoute
+  DaftarRoute: typeof DaftarRoute
   JasaPenerbitanRoute: typeof JasaPenerbitanRoute
   KatalogRoute: typeof KatalogRoute
   LibraryRoute: typeof LibraryRoute
+  LoginRoute: typeof LoginRoute
+  SesiRoute: typeof SesiRoute
   AdminIsbnRoute: typeof AdminIsbnRoute
   AdminKeuanganRoute: typeof AdminKeuanganRoute
   AdminPengaturanRoute: typeof AdminPengaturanRoute
@@ -358,6 +397,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CheckoutRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/daftar': {
+      id: '/daftar'
+      path: '/daftar'
+      fullPath: '/daftar'
+      preLoaderRoute: typeof DaftarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/jasa-penerbitan': {
       id: '/jasa-penerbitan'
       path: '/jasa-penerbitan'
@@ -377,6 +423,20 @@ declare module '@tanstack/react-router' {
       path: '/library'
       fullPath: '/library'
       preLoaderRoute: typeof LibraryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sesi': {
+      id: '/sesi'
+      path: '/sesi'
+      fullPath: '/sesi'
+      preLoaderRoute: typeof SesiRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/': {
@@ -518,9 +578,12 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CheckoutRoute: CheckoutRoute,
+  DaftarRoute: DaftarRoute,
   JasaPenerbitanRoute: JasaPenerbitanRoute,
   KatalogRoute: KatalogRoute,
   LibraryRoute: LibraryRoute,
+  LoginRoute: LoginRoute,
+  SesiRoute: SesiRoute,
   AdminIsbnRoute: AdminIsbnRoute,
   AdminKeuanganRoute: AdminKeuanganRoute,
   AdminPengaturanRoute: AdminPengaturanRoute,

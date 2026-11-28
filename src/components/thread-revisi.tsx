@@ -26,12 +26,12 @@ export function ThreadRevisi({
   actorRole: "admin" | "penulis";
   label?: string;
   locked?: boolean;
-  onSend?: (text: string, file?: { name: string; size: string }) => void;
+  onSend?: (text: string, file?: File) => void;
   className?: string;
 }) {
   const [thread, setThread] = useState<ThreadMsg[]>(messages);
   const [draft, setDraft] = useState("");
-  const [attachment, setAttachment] = useState<{ name: string; size: string } | null>(null);
+  const [attachment, setAttachment] = useState<File | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -41,7 +41,7 @@ export function ThreadRevisi({
   const onPickFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
-    setAttachment({ name: file.name, size: `${Math.max(1, Math.round(file.size / 1024))} KB` });
+    setAttachment(file);
   };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -53,7 +53,14 @@ export function ThreadRevisi({
     } else {
       setThread((current) => [
         ...current,
-        { role: actorRole, time: "Baru saja", text, ...(attachment ? { file: attachment } : {}) },
+        {
+          role: actorRole,
+          time: "Baru saja",
+          text,
+          ...(attachment
+            ? { file: { name: attachment.name, size: `${Math.max(1, Math.round(attachment.size / 1024))} KB` } }
+            : {}),
+        },
       ]);
     }
     setDraft("");
@@ -154,7 +161,12 @@ export function ThreadRevisi({
                 <span className="inline-flex min-w-0 items-center gap-1.5 truncate rounded-md bg-info-soft px-2.5 py-1.5 text-xs text-info-foreground">
                   <FileText className="size-3.5 shrink-0" aria-hidden="true" />
                   <span className="truncate">{attachment.name}</span>
-                  <span className="shrink-0">· {attachment.size}</span>
+                  <span className="shrink-0">
+                    ·{" "}
+                    {attachment.size >= 1024 * 1024
+                      ? `${(attachment.size / (1024 * 1024)).toFixed(1).replace(".", ",")} MB`
+                      : `${Math.max(1, Math.round(attachment.size / 1024))} KB`}
+                  </span>
                 </span>
               )}
             </div>

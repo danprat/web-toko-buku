@@ -11,7 +11,15 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate:local": "wrangler d1 migrations apply ruang-naskah-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply ruang-naskah-db --remote",
+    "db:seed:generate": "bun scripts/generate-seed.ts > seed/seed.sql",
+    "db:seed:local": "wrangler d1 execute ruang-naskah-db --local --file seed/seed.sql",
+    "db:seed:remote": "wrangler d1 execute ruang-naskah-db --remote --file seed/seed.sql",
+    "deploy": "vite build && wrangler --cwd .output deploy",
+    "preview:cf": "vite build && wrangler --cwd .output dev"
   },
   "overrides": {
     "rolldown": "1.2.1",
@@ -54,6 +62,7 @@
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "date-fns": "^4.1.0",
+    "drizzle-orm": "^0.45.4",
     "embla-carousel-react": "^8.6.0",
     "input-otp": "^1.4.2",
     "lucide-react": "^0.575.0",
@@ -72,6 +81,7 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261125.1",
     "@eslint/js": "^9.32.0",
     "@testing-library/jest-dom": "^6.6.0",
     "@testing-library/react": "^16.0.0",
@@ -79,6 +89,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.2.0",
+    "drizzle-kit": "^0.31.11",
     "eslint": "^9.32.0",
     "eslint-config-prettier": "^10.1.1",
     "eslint-plugin-prettier": "^5.2.6",
@@ -91,6 +102,7 @@
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.56.1",
     "vite": "8.1.5",
-    "vitest": "^4.1.10"
+    "vitest": "^4.1.10",
+    "wrangler": "^4.168.0"
   }
 }

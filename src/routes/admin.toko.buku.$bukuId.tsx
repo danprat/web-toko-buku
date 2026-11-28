@@ -1,3 +1,4 @@
+import { requireAdminUser } from "@/lib/guard";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangle,
@@ -47,6 +48,7 @@ import {
 import { useAppStore } from "@/lib/store/app-store";
 
 export const Route = createFileRoute("/admin/toko/buku/$bukuId")({
+  beforeLoad: ({ location }) => requireAdminUser(location.pathname),
   validateSearch: (search: Record<string, unknown>) => ({
     ...(typeof search["proyekId"] === "string" ? { proyekId: search["proyekId"] } : {}),
   }),
@@ -97,7 +99,7 @@ function BookFormPage() {
   const { bukuId } = Route.useParams();
   const { proyekId } = Route.useSearch();
   const navigate = useNavigate();
-  const { state, saveBook, publishProjectToStore } = useAppStore();
+  const { state, saveBook, publishProjectToStore, uploadBookMaster } = useAppStore();
 
   const explicitProject = proyekId
     ? state.projects.find((p) => p.id.toLowerCase() === proyekId.toLowerCase())
@@ -150,6 +152,7 @@ function BookFormPage() {
 
   const fileInput = useRef<HTMLInputElement>(null);
   const [uploadTarget, setUploadTarget] = useState("");
+  const [uploadingMaster, setUploadingMaster] = useState<string | null>(null);
 
   useEffect(() => {
     if (existingBook) {
@@ -317,7 +320,7 @@ function BookFormPage() {
       isbnDigital: digitalFmt?.isbn?.trim() || undefined,
       publishedAt:
         status === "terbit"
-          ? (existingBook?.publishedAt ?? state.todayIso)
+          ? (existingBook?.publishedAt ?? new Date().toISOString().slice(0, 10))
           : existingBook?.publishedAt,
       status,
       royaltyRate: {
@@ -330,7 +333,7 @@ function BookFormPage() {
     return draftBook;
   };
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!title.trim()) {
       toast.error("Judul buku wajib diisi.");
@@ -340,7 +343,7 @@ function BookFormPage() {
     const payload = buildBookPayload();
 
     if (isReadyToPublishProject && sourceProject) {
-      const res = publishProjectToStore(sourceProject.id, payload);
+      const res = await publishProjectToStore(sourceProject.id, payload);
       if (!res.ok) {
         toast.error("Belum bisa menerbitkan", { description: res.message });
         return;
@@ -355,7 +358,11 @@ function BookFormPage() {
       return;
     }
 
-    saveBook(payload, isNew);
+    const saved = await saveBook(payload, isNew);
+    if (!saved.ok) {
+      toast.error("Gagal menyimpan buku", { description: saved.message });
+      return;
+    }
     toast.success(
       payload.status === "pra_terbit"
         ? `Listing pra-terbit /buku/${payload.slug} tersimpan — siap untuk pengajuan Perpusnas RI`
@@ -619,8 +626,15 @@ function BookFormPage() {
                             variant="outline"
                             className="h-9"
                             onClick={() => pickFile(format.name)}
+                            disabled={uploadingMaster !== null}
                           >
-                            <UploadCloud aria-hidden="true" /> Upload
+                            {uploadingMaster === format.name ? (
+                              "Mengunggah…"
+                            ) : (
+                              <>
+                                <UploadCloud aria-hidden="true" /> Upload
+                              </>
+                            )}
                           </Button>
                           {format.masterFile ? (
                             <span className="inline-flex max-w-36 items-center gap-1 truncate text-xs text-muted-foreground">
@@ -847,11 +861,29 @@ function BookFormPage() {
           if (uploadTarget === "sampul") {
             setCoverUrl(URL.createObjectURL(file));
             toast.success("Pratinjau sampul diperbarui", { description: file.name });
-          } else {
-            updateFormat(uploadTarget as BookFormat["name"], { masterFile: file.name });
-            toast.success(`File master ${uploadTarget} diunggah`, { description: file.name });
+            event.target.value = "";
+            return;
           }
-          event.target.value = "";
+          const fmtName = uploadTarget as BookFormat["name"];
+          const slug = existingBook?.slug ?? computedSlug;
+          setUploadingMaster(fmtName);
+          void uploadBookMaster(slug, fmtName, file)
+            .then((result) => {
+              if (!result.ok || !result.key) {
+                toast.error(`Gagal mengunggah file master ${fmtName}`, {
+                  description: result.message,
+                });
+                return;
+              }
+              updateFormat(fmtName, { masterFile: result.key });
+              toast.success(`File master ${fmtName} terunggah ke R2`, {
+                description: file.name,
+              });
+            })
+            .finally(() => {
+              setUploadingMaster(null);
+              event.target.value = "";
+            });
         }}
         aria-label="Pilih file master format"
       />

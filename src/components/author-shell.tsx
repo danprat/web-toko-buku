@@ -31,9 +31,8 @@ export function AuthorShell({
   const currentPath = activePath ?? location.pathname;
   const currentHash = location.hash?.replace(/^#/, "") ?? "";
 
-  const myProjects = state.projects.filter(
-    (project) => project.writer.name === state.activeAuthorName,
-  );
+  // Bundle penulis dari server sudah terfilter per sesi — tidak perlu filter nama lagi.
+  const myProjects = state.projects;
   const waitingApproval = myProjects.filter(
     (project) =>
       ["editing", "layout_cover", "proof_cetak"].includes(project.status) &&
@@ -41,9 +40,7 @@ export function AuthorShell({
       Boolean(project.activeResult),
   ).length;
 
-  const myNotifications = state.notifications.filter(
-    (n) => n.audience === "penulis" && n.recipientName === state.activeAuthorName,
-  );
+  const myNotifications = state.notifications;
   const unreadCount = myNotifications.filter((n) => n.unread).length;
   const badgeCount = Math.max(waitingApproval, unreadCount);
 
@@ -71,7 +68,7 @@ export function AuthorShell({
             </span>
             <span>
               <span className="block text-sm font-semibold leading-tight">Ruang Penulis</span>
-              <span className="block text-xs text-muted-foreground">{state.activeAuthorName}</span>
+              <span className="block text-xs text-muted-foreground">{state.user?.nama ?? ""}</span>
             </span>
           </Link>
           <Button asChild variant="ghost" size="sm" className="ml-auto h-10 text-muted-foreground">
@@ -107,7 +104,7 @@ export function AuthorShell({
                       key={item.id}
                       type="button"
                       onClick={() => {
-                        markNotificationRead(item.id);
+                        void markNotificationRead(item.id);
                         setNotifOpen(false);
                         navigate({ to: item.to });
                       }}

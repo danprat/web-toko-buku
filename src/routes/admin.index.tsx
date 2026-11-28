@@ -1,3 +1,4 @@
+import { requireAdminUser } from "@/lib/guard";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -36,6 +37,7 @@ import { formatDate, formatRupiah } from "@/lib/publishing-data";
 import { useAppStore } from "@/lib/store/app-store";
 
 export const Route = createFileRoute("/admin/")({
+  beforeLoad: ({ location }) => requireAdminUser(location.pathname),
   head: () => ({
     meta: [
       { title: "Panel Admin — Dashboard" },
@@ -128,7 +130,7 @@ function AdminDashboardPage() {
   const pendingIsbnOver14 = state.isbnRecords.filter(
     (r) =>
       r.status === "Diajukan" &&
-      (new Date(state.todayIso).getTime() - new Date(r.submittedAt).getTime()) / 86400000 > 14,
+      (Date.now() - new Date(r.submittedAt).getTime()) / 86400000 > 14,
   );
 
   const recentActivities = useMemo(() => {
