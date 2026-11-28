@@ -44,6 +44,7 @@ const bookSchema = z.object({
     publisher: z.string().optional(),
     category: z.string(),
     cover: z.string(),
+    coverGallery: z.array(z.string()).optional(),
     highlight: z.string().optional(),
     synopsis: z.string(),
     description: z.string(),
@@ -88,6 +89,7 @@ async function persistBook(db: Db, input: BookInput, adminId: string, now: numbe
     sinopsis: input.synopsis,
     deskripsi: input.description,
     coverPath: input.cover || "/covers/fiksi-fajar.png",
+    coverGallery: input.coverGallery ?? [],
     ...(input.highlight ? { highlight: input.highlight } : { highlight: null }),
     isbnCetak: input.isbnCetak || null,
     isbnDigital: input.isbnDigital || null,
@@ -444,4 +446,93 @@ export const uploadBookMaster = createServerFn({ method: "POST" })
       payload: { key, size: file.size },
     });
     return { ok: true, message: `File master ${fmtName} terunggah ke R2.`, key };
+  });
+
+// ---------- galeri sampul ----------
+
+const COVER_MAX_BYTES = 5 * 1024 * 1024;
+const COVER_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+function coverContentType(file: File): string | null {
+  if (file.type && COVER_TYPES.includes(file.type)) return file.type;
+  const lower = file.name.toLowerCase();
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".webp")) return "image/webp";
+  return null;
+}
+
+export const uploadBookCovers = createServerFn({ method: "POST" })
+  .validator((input: unknown) => input)
+  .handler(async ({ data }): Promise<{ ok: boolean; message: string; urls?: string[] }> => {
+    const admin = await requireAdmin();
+    const db = await getDb();
+    const fd = data as FormData;
+    const slug = String(fd.get("slug") ?? "");
+    const files = fd.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+    if (files.length === 0) return { ok: false, message: "Pilih minimal satu gambar sampul." };
+
+    const [buku] = await db.select().from(bukuToko).where(eq(bukuToko.slug, slug)).limit(1);
+    if (!buku) return { ok: false, message: "Buku tidak ditemukan." };
+
+    const r2 = await getR2();
+    const urls: string[] = [];
+    const now = Date.now();
+    for (const [i, file] of files.entries()) {
+      if (file.size > COVER_MAX_BYTES) {
+        return { ok: false, message: `${file.name}: ukuran maksimal 5 MB per gambar.` };
+      }
+      const contentType = coverContentType(file);
+      if (!contentType) {
+        return { ok: false, message: `${file.name}: format harus JPG, PNG, atau WEBP.` };
+      }
+      const ext = contentType === "image/png" ? "png" : contentType === "image/webp" ? "webp" : "jpg";
+      const key = `covers/${buku.slug}-${now}-${i + 1}.${ext}`;
+      await r2.put(key, await file.arrayBuffer(), { httpMetadata: { contentType } });
+      urls.push(`/covers-r2/${buku.slug}-${now}-${i + 1}.${ext}`);
+    }
+
+    const gallery = [...buku.coverGallery, ...urls];
+    const coverPath = buku.coverPath.startsWith("/covers-r2/") ? buku.coverPath : urls[0] ?? buku.coverPath;
+    await db
+      .update(bukuToko)
+      .set({ coverGallery: gallery, coverPath, updatedAt: now })
+      .where(eq(bukuToko.id, buku.id));
+
+    await audit(db, {
+      userId: admin.id,
+      aksi: "upload_sampul",
+      entitas: "buku_toko",
+      entitasId: buku.slug,
+      payload: { urls },
+    });
+    return { ok: true, message: `${urls.length} sampul terunggah.`, urls };
+  });
+
+export const saveCoverGallery = createServerFn({ method: "POST" })
+  .validator((input: unknown) =>
+    z.object({ slug: z.string(), gallery: z.array(z.string()), utama: z.string() }).parse(input),
+  )
+  .handler(async ({ data }): Promise<{ ok: boolean; message: string }> => {
+    const admin = await requireAdmin();
+    const db = await getDb();
+    const [buku] = await db.select().from(bukuToko).where(eq(bukuToko.slug, data.slug)).limit(1);
+    if (!buku) return { ok: false, message: "Buku tidak ditemukan." };
+    const utama = data.gallery.includes(data.utama) ? data.utama : (data.gallery[0] ?? buku.coverPath);
+    await db
+      .update(bukuToko)
+      .set({
+        coverGallery: data.gallery.filter((g) => g.startsWith("/covers-r2/")),
+        coverPath: utama,
+        updatedAt: Date.now(),
+      })
+      .where(eq(bukuToko.id, buku.id));
+    await audit(db, {
+      userId: admin.id,
+      aksi: "atur_sampul_utama",
+      entitas: "buku_toko",
+      entitasId: buku.slug,
+      payload: { utama, jumlah: data.gallery.length },
+    });
+    return { ok: true, message: "Galeri sampul tersimpan." };
   });

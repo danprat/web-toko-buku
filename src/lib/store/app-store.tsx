@@ -60,6 +60,8 @@ import {
   publishProjectToStore as _publishProjectToStore,
   saveBook as _saveBook,
   uploadBookMaster as _uploadBookMaster,
+  uploadBookCovers as _uploadBookCovers,
+  saveCoverGallery as _saveCoverGallery,
   syncAddOns as _syncAddOns,
   syncBankAccounts as _syncBankAccounts,
   syncPackages as _syncPackages,
@@ -119,6 +121,8 @@ const markNotificationRead = withData(_markNotificationRead);
 const publishProjectToStore = withData(_publishProjectToStore);
 const saveBook = withData(_saveBook);
 const uploadBookMaster = withData(_uploadBookMaster);
+const uploadBookCovers = withData(_uploadBookCovers);
+const saveCoverGallery = withData(_saveCoverGallery);
 const syncAddOns = withData(_syncAddOns);
 const syncBankAccounts = withData(_syncBankAccounts);
 const syncPackages = withData(_syncPackages);
@@ -247,6 +251,8 @@ type AppStoreContextValue = {
   // Admin store
   saveBook: (book: Book, isNew: boolean) => Promise<{ ok: boolean; message: string }>;
   uploadBookMaster: (slug: string, format: BookFormatName, file: File) => Promise<{ ok: boolean; message: string; key?: string }>;
+  uploadBookCovers: (slug: string, files: File[]) => Promise<{ ok: boolean; message: string; urls?: string[] }>;
+  saveCoverGallery: (slug: string, gallery: string[], utama: string) => Promise<{ ok: boolean; message: string }>;
   publishProjectToStore: (projectId: string, book: Book) => Promise<{ ok: boolean; message: string }>;
 
   // Admin orders / POD
@@ -838,6 +844,27 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     [invalidate],
   );
 
+  const uploadBookCoversAction = useCallback(
+    async (slug: string, files: File[]) => {
+      const fd = new FormData();
+      fd.set("slug", slug);
+      for (const f of files) fd.append("files", f);
+      const result = await uploadBookCovers(fd);
+      await invalidate();
+      return result;
+    },
+    [invalidate],
+  );
+
+  const saveCoverGalleryAction = useCallback(
+    async (slug: string, gallery: string[], utama: string) => {
+      const result = await saveCoverGallery({ slug, gallery, utama });
+      await invalidate();
+      return result;
+    },
+    [invalidate],
+  );
+
   const publishProjectToStoreAction = useCallback(
     async (projectId: string, book: Book) => {
       const result = await publishProjectToStore({ isNew: false, book: { ...book, proyekId: book.proyekId ?? projectId } });
@@ -1030,6 +1057,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       markIsbnIssuedAndReady: markIsbnIssuedAndReadyAction,
       saveBook: saveBookAction,
       uploadBookMaster: uploadBookMasterAction,
+      uploadBookCovers: uploadBookCoversAction,
+      saveCoverGallery: saveCoverGalleryAction,
       publishProjectToStore: publishProjectToStoreAction,
       toggleOrderItemPrinted: toggleOrderItemPrintedAction,
       advanceOrderStatus: advanceOrderStatusAction,
@@ -1086,6 +1115,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       markIsbnIssuedAndReadyAction,
       saveBookAction,
       uploadBookMasterAction,
+      uploadBookCoversAction,
+      saveCoverGalleryAction,
       publishProjectToStoreAction,
       toggleOrderItemPrintedAction,
       advanceOrderStatusAction,

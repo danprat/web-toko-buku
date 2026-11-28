@@ -2,10 +2,30 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { getBindings } from "./server/env";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
 };
+
+// Sampul unggahan disajikan publik dari R2: /covers-r2/<nama> → objek covers/<nama>.
+// Nitro memanggil entry ini tanpa argumen env — ambil binding lewat getBindings().
+async function serveCoverObject(request: Request): Promise<Response | null> {
+  const url = new URL(request.url);
+  if (!url.pathname.startsWith("/covers-r2/")) return null;
+  const name = url.pathname.slice("/covers-r2/".length).replace(/\.\./g, "").replace(/^\/+/, "");
+  if (!name) return new Response("Not found", { status: 404 });
+
+  const { R2 } = await getBindings();
+  const object = await R2.get(`covers/${name}`);
+  if (!object) return new Response("Not found", { status: 404 });
+
+  const headers = new Headers();
+  headers.set("content-type", object.httpMetadata?.contentType ?? "image/jpeg");
+  headers.set("cache-control", "public, max-age=86400");
+  headers.set("content-length", String(object.size));
+  return new Response(object.body, { status: 200, headers });
+}
 
 let serverEntryPromise: Promise<ServerEntry> | undefined;
 
@@ -50,6 +70,9 @@ function isH3SwallowedErrorBody(body: string): boolean {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
+      const coverResponse = await serveCoverObject(request);
+      if (coverResponse) return coverResponse;
+
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       return await normalizeCatastrophicSsrResponse(response);

@@ -1,0 +1,1 @@
+ALTER TABLE `buku_toko` ADD `cover_gallery` text DEFAULT '[]' NOT NULL;

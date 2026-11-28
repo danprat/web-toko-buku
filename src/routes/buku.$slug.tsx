@@ -72,6 +72,11 @@ function BookDetailPage() {
     activeFormats[0]?.name ?? "",
   );
   const [expanded, setExpanded] = useState(false);
+  // Sampul aktif untuk galeri (harus sebelum early-return agar urutan hook konsisten)
+  const [coverAktif, setCoverAktif] = useState("");
+  useEffect(() => {
+    setCoverAktif(book?.cover ?? "");
+  }, [book?.cover, book?.slug]);
 
   // Reset pilihan format & expand ketika berpindah antar buku ($slug)
   useEffect(() => {
@@ -160,20 +165,29 @@ function BookDetailPage() {
               className="hidden w-20 shrink-0 flex-col gap-3 sm:flex"
               aria-label="Thumbnail sampul"
             >
-              <img
-                src={book.cover}
-                alt={`Sampul ${book.title}`}
-                className="aspect-[2/3] w-20 border border-border object-cover"
-              />
-              <div className="grid aspect-[2/3] w-20 place-items-center border border-dashed border-border bg-surface text-center text-[10px] leading-4 text-muted-foreground">
-                Pratinjau
-                <br /> isi
-              </div>
+              {(book.coverGallery ?? []).map((url) => (
+                <button
+                  key={url}
+                  type="button"
+                  onClick={() => setCoverAktif(url)}
+                  className={cn(
+                    "overflow-hidden border transition-colors",
+                    coverAktif === url ? "border-primary ring-1 ring-primary" : "border-border hover:border-primary/50",
+                  )}
+                  title="Lihat sampul ini"
+                >
+                  <img
+                    src={url}
+                    alt={`Alternatif sampul ${book.title}`}
+                    className="aspect-[2/3] w-20 object-cover"
+                  />
+                </button>
+              ))}
             </div>
             <div className="min-w-0 flex-1">
               <div className="aspect-[2/3] overflow-hidden border border-border bg-muted">
                 <img
-                  src={book.cover}
+                  src={coverAktif}
                   alt={`Sampul buku ${book.title}`}
                   className="size-full object-cover"
                 />

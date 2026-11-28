@@ -24,6 +24,7 @@ export type Book = {
   format: BookFormatName[];
   plannedFormats?: BookFormatName[] | undefined;
   cover: string;
+  coverGallery?: string[] | undefined;
   highlight?: string | undefined;
   synopsis: string;
   description: string;

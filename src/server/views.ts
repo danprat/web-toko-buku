@@ -178,6 +178,7 @@ export function composeBook(buku: BukuRow, formats: FormatRow[]): Book {
       ? { plannedFormats: ["Cetak", "PDF", "EPUB"] as BookFormatNameList }
       : {}),
     cover: buku.coverPath,
+    ...(buku.coverGallery.length > 0 ? { coverGallery: buku.coverGallery } : {}),
     ...(buku.highlight ? { highlight: buku.highlight } : {}),
     synopsis: buku.sinopsis,
     description: buku.deskripsi,

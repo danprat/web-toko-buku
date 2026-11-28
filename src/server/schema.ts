@@ -285,6 +285,8 @@ export const bukuToko = sqliteTable(
     sinopsis: text("sinopsis").notNull().default(""),
     deskripsi: text("deskripsi").notNull().default(""),
     coverPath: text("cover_path").notNull(),
+    // Galeri sampul tambahan (URL /covers-r2/…), urutan pertama = sampul utama.
+    coverGallery: text("cover_gallery", { mode: "json" }).$type<string[]>().notNull().default([]),
     highlight: text("highlight"),
     isbnCetak: text("isbn_cetak"),
     isbnDigital: text("isbn_digital"),
