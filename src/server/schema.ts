@@ -31,7 +31,10 @@ const uuid = () =>
   text()
     .primaryKey()
     .$defaultFn(() => crypto.randomUUID());
-const createdAt = () => integer("created_at").notNull().$defaultFn(() => Date.now());
+const createdAt = () =>
+  integer("created_at")
+    .notNull()
+    .$defaultFn(() => Date.now());
 const updatedAt = () =>
   integer("updated_at")
     .notNull()
@@ -104,10 +107,7 @@ export const paket = sqliteTable("paket", {
   eksemplarCetak: integer("eksemplar_cetak").notNull().default(5),
   royaltiCetak: integer("royalti_cetak").notNull(),
   royaltiDigital: integer("royalti_digital").notNull(),
-  includedAddons: text("included_addons", { mode: "json" })
-    .$type<string[]>()
-    .notNull()
-    .default([]),
+  includedAddons: text("included_addons", { mode: "json" }).$type<string[]>().notNull().default([]),
   populer: integer("populer", { mode: "boolean" }).notNull().default(false),
   aktif: integer("aktif", { mode: "boolean" }).notNull().default(true),
   urutan: integer("urutan").notNull().default(0),
@@ -200,6 +200,7 @@ export const tahapProduksi = sqliteTable(
           id: string;
           label: string;
           fileName: string;
+          fileKey?: string;
           size: number;
           note?: string;
         }[]
@@ -247,59 +248,53 @@ export const proyekRiwayat = sqliteTable("proyek_riwayat", {
   updatedAt: updatedAt(),
 });
 
-export const isbnPengajuan = sqliteTable(
-  "isbn_pengajuan",
-  {
-    id: uuid(),
-    proyekId: text("proyek_id")
-      .notNull()
-      .unique()
-      .references(() => proyekBuku.id),
-    status: text("status").$type<IsbnStatus>().notNull().default("belum_diajukan"),
-    isbnCetak: text("isbn_cetak"),
-    isbnDigital: text("isbn_digital"),
-    productSlug: text("product_slug"),
-    checklistLegal: text("checklist_legal", { mode: "json" })
-      .$type<Record<string, boolean>>()
-      .notNull()
-      .default({}),
-    diajukanAt: integer("diajukan_at"),
-    terbitAt: integer("terbit_at"),
-    createdAt: createdAt(),
-    updatedAt: updatedAt(),
-  },
-);
+export const isbnPengajuan = sqliteTable("isbn_pengajuan", {
+  id: uuid(),
+  proyekId: text("proyek_id")
+    .notNull()
+    .unique()
+    .references(() => proyekBuku.id),
+  status: text("status").$type<IsbnStatus>().notNull().default("belum_diajukan"),
+  isbnCetak: text("isbn_cetak"),
+  isbnDigital: text("isbn_digital"),
+  productSlug: text("product_slug"),
+  checklistLegal: text("checklist_legal", { mode: "json" })
+    .$type<Record<string, boolean>>()
+    .notNull()
+    .default({}),
+  diajukanAt: integer("diajukan_at"),
+  terbitAt: integer("terbit_at"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
 
 // ---------- toko ----------
 
-export const bukuToko = sqliteTable(
-  "buku_toko",
-  {
-    id: uuid(),
-    proyekId: text("proyek_id").references(() => proyekBuku.id),
-    judul: text("judul").notNull(),
-    penulis: text("penulis").notNull(),
-    penerbit: text("penerbit").notNull().default("Ruang Naskah"),
-    slug: text("slug").notNull().unique(),
-    kategori: text("kategori").notNull(),
-    sinopsis: text("sinopsis").notNull().default(""),
-    deskripsi: text("deskripsi").notNull().default(""),
-    coverPath: text("cover_path").notNull(),
-    // Galeri sampul tambahan (URL /covers-r2/…), urutan pertama = sampul utama.
-    coverGallery: text("cover_gallery", { mode: "json" }).$type<string[]>().notNull().default([]),
-    highlight: text("highlight"),
-    isbnCetak: text("isbn_cetak"),
-    isbnDigital: text("isbn_digital"),
-    halaman: integer("halaman"),
-    dimensi: text("dimensi"),
-    status: text("status").$type<BookStatus>().notNull().default("draft"),
-    royaltiCetak: integer("royalti_cetak").notNull().default(10),
-    royaltiDigital: integer("royalti_digital").notNull().default(40),
-    terbitAt: integer("terbit_at"),
-    createdAt: createdAt(),
-    updatedAt: updatedAt(),
-  },
-);
+export const bukuToko = sqliteTable("buku_toko", {
+  id: uuid(),
+  proyekId: text("proyek_id").references(() => proyekBuku.id),
+  judul: text("judul").notNull(),
+  penulis: text("penulis").notNull(),
+  penerbit: text("penerbit").notNull().default("Ruang Naskah"),
+  slug: text("slug").notNull().unique(),
+  kategori: text("kategori").notNull(),
+  sinopsis: text("sinopsis").notNull().default(""),
+  deskripsi: text("deskripsi").notNull().default(""),
+  coverPath: text("cover_path").notNull(),
+  // Galeri sampul tambahan (URL /covers-r2/…), urutan pertama = sampul utama.
+  coverGallery: text("cover_gallery", { mode: "json" }).$type<string[]>().notNull().default([]),
+  highlight: text("highlight"),
+  isbnCetak: text("isbn_cetak"),
+  isbnDigital: text("isbn_digital"),
+  halaman: integer("halaman"),
+  dimensi: text("dimensi"),
+  status: text("status").$type<BookStatus>().notNull().default("draft"),
+  royaltiCetak: integer("royalti_cetak").notNull().default(10),
+  royaltiDigital: integer("royalti_digital").notNull().default(40),
+  terbitAt: integer("terbit_at"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
 
 export const formatBuku = sqliteTable(
   "format_buku",
@@ -343,15 +338,14 @@ export const pesanan = sqliteTable(
     layananKurir: text("layanan_kurir"),
     resi: text("resi"),
     trackingUrl: text("tracking_url"),
-    alamatSnapshot: text("alamat_snapshot", { mode: "json" })
-      .$type<{
-        nama: string;
-        phone: string;
-        full: string;
-        kecamatan: string;
-        kota: string;
-        postal: string;
-      } | null>(),
+    alamatSnapshot: text("alamat_snapshot", { mode: "json" }).$type<{
+      nama: string;
+      phone: string;
+      full: string;
+      kecamatan: string;
+      kota: string;
+      postal: string;
+    } | null>(),
     beratTotalGram: integer("berat_total_gram").notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -399,9 +393,7 @@ export const lisensiDigital = sqliteTable(
     downloadCount: integer("download_count").notNull().default(0),
     maxDownload: integer("max_download").notNull().default(3),
     aktif: integer("aktif", { mode: "boolean" }).notNull().default(true),
-    resetRequested: integer("reset_requested", { mode: "boolean" })
-      .notNull()
-      .default(false),
+    resetRequested: integer("reset_requested", { mode: "boolean" }).notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -602,12 +594,11 @@ export const payoutRoyalti = sqliteTable(
     totalBruto: integer("total_bruto").notNull(),
     potonganPajak: integer("potongan_pajak").notNull().default(0),
     netto: integer("netto").notNull(),
-    rekeningSnapshot: text("rekening_snapshot", { mode: "json" })
-      .$type<{
-        bankNama: string;
-        bankNo: string;
-        bankAtasNama: string;
-      } | null>(),
+    rekeningSnapshot: text("rekening_snapshot", { mode: "json" }).$type<{
+      bankNama: string;
+      bankNo: string;
+      bankAtasNama: string;
+    } | null>(),
     status: text("status").$type<PayoutStatus>().notNull().default("diproses"),
     buktiTransferPath: text("bukti_transfer_path"),
     dibayarAt: integer("dibayar_at"),

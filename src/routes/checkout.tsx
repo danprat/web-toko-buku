@@ -6,7 +6,6 @@ import {
   Check,
   ChevronLeft,
   Clock3,
-  Copy,
   MapPin,
   Minus,
   Plus,
@@ -20,6 +19,7 @@ import { toast } from "sonner";
 
 import { StorefrontShell } from "@/components/storefront-shell";
 import { EmptyState } from "@/components/empty-state";
+import { MetodePembayaran } from "@/components/metode-pembayaran";
 import { StatusBadge } from "@/components/status-badge";
 import { UploadBukti } from "@/components/upload-bukti";
 import { Button } from "@/components/ui/button";
@@ -58,26 +58,15 @@ export const Route = createFileRoute("/checkout")({
   component: CheckoutPage,
 });
 
-const savedAddresses = [
-  {
-    label: "Rumah — Jl. Kenanga No. 12, Cibinong, Kab. Bogor",
-    name: "Dewi Anggraini",
-    phone: "0813-9922-1144",
-    address: "Jl. Kenanga No. 12 RT 03/RW 05",
-    kecamatan: "Cibinong",
-    kota: "Kab. Bogor",
-    postal: "16911",
-  },
-  {
-    label: "Kantor — Jl. Cempaka Putih No. 21, Jakarta Pusat",
-    name: "Nadia Pramesti",
-    phone: "0812-3456-7890",
-    address: "Jl. Cempaka Putih No. 21",
-    kecamatan: "Cempaka Putih",
-    kota: "Jakarta Pusat",
-    postal: "10130",
-  },
-];
+type SavedAddress = {
+  label: string;
+  name: string;
+  phone: string;
+  address: string;
+  kecamatan: string;
+  kota: string;
+  postal: string;
+};
 
 type FormState = {
   name: string;
@@ -136,7 +125,53 @@ function CheckoutPage() {
   >({});
   const [courier, setCourier] = useState("");
   const [createdOrderCode, setCreatedOrderCode] = useState<string | null>(null);
-  const [copied, setCopied] = useState("");
+
+  useEffect(() => {
+    if (!state.user) return;
+    setForm((prev) => ({
+      ...prev,
+      name: prev.name || state.user?.nama || "",
+      phone: prev.phone || state.user?.phone || "",
+    }));
+  }, [state.user]);
+
+  const userSavedAddresses = useMemo<SavedAddress[]>(() => {
+    const out: SavedAddress[] = [];
+    const seen = new Set<string>();
+    const addEntry = (entry: SavedAddress) => {
+      if (!entry.address.trim() || !entry.kota.trim()) return;
+      const key = `${entry.address.trim()}|${entry.kecamatan.trim()}|${entry.kota.trim()}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push(entry);
+    };
+
+    const profile = state.authorProfiles[0];
+    if (profile?.shippingAddress?.full && profile.shippingAddress.kota) {
+      addEntry({
+        label: `Profil — ${profile.shippingAddress.full}, ${profile.shippingAddress.kecamatan}, ${profile.shippingAddress.kota}`,
+        name: profile.name || state.user?.nama || "",
+        phone: profile.phone || state.user?.phone || "",
+        address: profile.shippingAddress.full,
+        kecamatan: profile.shippingAddress.kecamatan,
+        kota: profile.shippingAddress.kota,
+        postal: profile.shippingAddress.postal,
+      });
+    }
+    for (const order of state.orders) {
+      if (!order.address?.full || !order.address.kota) continue;
+      addEntry({
+        label: `${order.address.full}, ${order.address.kecamatan}, ${order.address.kota}`,
+        name: order.buyer.name || state.user?.nama || "",
+        phone: order.buyer.phone || state.user?.phone || "",
+        address: order.address.full,
+        kecamatan: order.address.kecamatan,
+        kota: order.address.kota,
+        postal: order.address.postal,
+      });
+    }
+    return out;
+  }, [state.authorProfiles, state.orders, state.user?.nama, state.user?.phone]);
 
   const createdOrder = createdOrderCode
     ? state.orders.find((o) => o.code === createdOrderCode)
@@ -168,7 +203,6 @@ function CheckoutPage() {
     }
   }, [availableRates, courier]);
 
-  const activeBankAccounts = state.settings.bankAccounts.filter((b) => b.active);
   const shippingCost = createdOrder
     ? createdOrder.shipping
     : hasPhysical
@@ -198,7 +232,7 @@ function CheckoutPage() {
   };
 
   const applySaved = (label: string) => {
-    const saved = savedAddresses.find((item) => item.label === label);
+    const saved = userSavedAddresses.find((item) => item.label === label);
     if (!saved) return;
     setForm({
       name: saved.name,
@@ -210,16 +244,6 @@ function CheckoutPage() {
     });
     setErrors({});
     toast.success("Alamat tersimpan diterapkan", { description: saved.label });
-  };
-
-  const copyValue = async (value: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(value.replace(/\s/g, ""));
-      setCopied(value);
-      toast.success(`${label} tersalin`);
-    } catch {
-      toast.error("Gagal menyalin", { description: "Salin manual dari teks rekening." });
-    }
   };
 
   const handleCreateOrder = async () => {
@@ -415,26 +439,28 @@ function CheckoutPage() {
                       <h2 className="font-semibold">Alamat pengiriman</h2>
                     </div>
                     <div className="px-4 py-4 sm:px-5">
-                      <div>
-                        <Label htmlFor="address-book">Buku alamat</Label>
-                        <Select onValueChange={applySaved}>
-                          <SelectTrigger
-                            className="mt-1.5 h-11 w-full"
-                            id="address-book"
-                            aria-label="Pilih alamat tersimpan"
-                          >
-                            <SelectValue placeholder="Gunakan alamat tersimpan…" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {savedAddresses.map((saved) => (
-                              <SelectItem key={saved.label} value={saved.label}>
-                                {saved.label}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                      {userSavedAddresses.length > 0 && (
+                        <div className="mb-4">
+                          <Label htmlFor="address-book">Buku alamat</Label>
+                          <Select onValueChange={applySaved}>
+                            <SelectTrigger
+                              className="mt-1.5 h-11 w-full"
+                              id="address-book"
+                              aria-label="Pilih alamat tersimpan"
+                            >
+                              <SelectValue placeholder="Gunakan alamat tersimpan…" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {userSavedAddresses.map((saved) => (
+                                <SelectItem key={saved.label} value={saved.label}>
+                                  {saved.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      )}
+                      <div className="grid gap-4 sm:grid-cols-2">
                         <div>
                           <Label htmlFor="checkout-name">Nama penerima</Label>
                           <Input
@@ -752,43 +778,8 @@ function CheckoutPage() {
                   {createdOrder.status === "menunggu_pembayaran" && (
                     <>
                       <div className="border border-border bg-background p-4 sm:p-5">
-                        <h2 className="font-semibold">Rekening tujuan</h2>
-                        <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-                          {activeBankAccounts.map((account) => (
-                            <li
-                              key={account.id}
-                              className="flex items-center justify-between gap-3 border border-border bg-surface p-3.5"
-                            >
-                              <div>
-                                <p className="text-xs font-semibold uppercase text-muted-foreground">
-                                  {account.bank}
-                                </p>
-                                <p className="mt-1 text-lg font-semibold tabular-nums">
-                                  {account.number}
-                                </p>
-                                <p className="text-xs text-muted-foreground">
-                                  a.n. {account.holder}
-                                </p>
-                              </div>
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                className="h-10 shrink-0"
-                                onClick={() =>
-                                  copyValue(account.number, `Rekening ${account.bank}`)
-                                }
-                              >
-                                {copied === account.number ? (
-                                  <Check aria-hidden="true" />
-                                ) : (
-                                  <Copy aria-hidden="true" />
-                                )}
-                                {copied === account.number ? "Tersalin" : "Salin"}
-                              </Button>
-                            </li>
-                          ))}
-                        </ul>
+                        <h2 className="font-semibold">Metode pembayaran</h2>
+                        <MetodePembayaran className="mt-3" />
                         <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border pt-4 text-sm">
                           <span className="inline-flex items-center gap-2">
                             <Timer className="size-4 text-warning" aria-hidden="true" />
@@ -866,11 +857,11 @@ function CheckoutPage() {
                             Pantau detail pesanan
                           </Link>
                         </Button>
-                        <Button asChild variant="outline" className="h-11">
-                          <Link to="/admin/verifikasi">
-                            Buka antrean verifikasi (simulasi Admin)
-                          </Link>
-                        </Button>
+                        {state.user?.isAdmin && (
+                          <Button asChild variant="outline" className="h-11">
+                            <Link to="/admin/verifikasi">Buka antrean verifikasi</Link>
+                          </Button>
+                        )}
                       </div>
                     </div>
                   )}

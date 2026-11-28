@@ -129,8 +129,7 @@ function AdminDashboardPage() {
   );
   const pendingIsbnOver14 = state.isbnRecords.filter(
     (r) =>
-      r.status === "Diajukan" &&
-      (Date.now() - new Date(r.submittedAt).getTime()) / 86400000 > 14,
+      r.status === "Diajukan" && (Date.now() - new Date(r.submittedAt).getTime()) / 86400000 > 14,
   );
 
   const recentActivities = useMemo(() => {

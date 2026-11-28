@@ -69,9 +69,7 @@
       "indexes": {
         "addon_kode_unique": {
           "name": "addon_kode_unique",
-          "columns": [
-            "kode"
-          ],
+          "columns": ["kode"],
           "isUnique": true
         }
       },
@@ -241,12 +239,8 @@
           "name": "author_profiles_user_id_users_id_fk",
           "tableFrom": "author_profiles",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -423,9 +417,7 @@
       "indexes": {
         "buku_toko_slug_unique": {
           "name": "buku_toko_slug_unique",
-          "columns": [
-            "slug"
-          ],
+          "columns": ["slug"],
           "isUnique": true
         }
       },
@@ -434,12 +426,8 @@
           "name": "buku_toko_proyek_id_proyek_buku_id_fk",
           "tableFrom": "buku_toko",
           "tableTo": "proyek_buku",
-          "columnsFrom": [
-            "proyek_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["proyek_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -572,10 +560,7 @@
       "indexes": {
         "uq_format_buku": {
           "name": "uq_format_buku",
-          "columns": [
-            "buku_toko_id",
-            "format"
-          ],
+          "columns": ["buku_toko_id", "format"],
           "isUnique": true
         }
       },
@@ -584,12 +569,8 @@
           "name": "format_buku_buku_toko_id_buku_toko_id_fk",
           "tableFrom": "format_buku",
           "tableTo": "buku_toko",
-          "columnsFrom": [
-            "buku_toko_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["buku_toko_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -705,17 +686,12 @@
       "indexes": {
         "invoice_kode_unique": {
           "name": "invoice_kode_unique",
-          "columns": [
-            "kode"
-          ],
+          "columns": ["kode"],
           "isUnique": true
         },
         "idx_invoice_tipe_status": {
           "name": "idx_invoice_tipe_status",
-          "columns": [
-            "tipe",
-            "status"
-          ],
+          "columns": ["tipe", "status"],
           "isUnique": false
         }
       },
@@ -724,12 +700,8 @@
           "name": "invoice_proyek_id_proyek_buku_id_fk",
           "tableFrom": "invoice",
           "tableTo": "proyek_buku",
-          "columnsFrom": [
-            "proyek_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["proyek_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -737,12 +709,8 @@
           "name": "invoice_pesanan_id_pesanan_id_fk",
           "tableFrom": "invoice",
           "tableTo": "pesanan",
-          "columnsFrom": [
-            "pesanan_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["pesanan_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -750,12 +718,8 @@
           "name": "invoice_user_id_users_id_fk",
           "tableFrom": "invoice",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -850,9 +814,7 @@
       "indexes": {
         "isbn_pengajuan_proyek_id_unique": {
           "name": "isbn_pengajuan_proyek_id_unique",
-          "columns": [
-            "proyek_id"
-          ],
+          "columns": ["proyek_id"],
           "isUnique": true
         }
       },
@@ -861,12 +823,8 @@
           "name": "isbn_pengajuan_proyek_id_proyek_buku_id_fk",
           "tableFrom": "isbn_pengajuan",
           "tableTo": "proyek_buku",
-          "columnsFrom": [
-            "proyek_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["proyek_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -950,12 +908,8 @@
           "name": "komplain_pesanan_id_pesanan_id_fk",
           "tableFrom": "komplain",
           "tableTo": "pesanan",
-          "columnsFrom": [
-            "pesanan_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["pesanan_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -963,12 +917,8 @@
           "name": "komplain_user_id_users_id_fk",
           "tableFrom": "komplain",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1079,30 +1029,22 @@
       "indexes": {
         "lisensi_digital_kode_unique": {
           "name": "lisensi_digital_kode_unique",
-          "columns": [
-            "kode"
-          ],
+          "columns": ["kode"],
           "isUnique": true
         },
         "lisensi_digital_pesanan_item_id_unique": {
           "name": "lisensi_digital_pesanan_item_id_unique",
-          "columns": [
-            "pesanan_item_id"
-          ],
+          "columns": ["pesanan_item_id"],
           "isUnique": true
         },
         "lisensi_digital_token_unique": {
           "name": "lisensi_digital_token_unique",
-          "columns": [
-            "token"
-          ],
+          "columns": ["token"],
           "isUnique": true
         },
         "idx_lisensi_user": {
           "name": "idx_lisensi_user",
-          "columns": [
-            "user_id"
-          ],
+          "columns": ["user_id"],
           "isUnique": false
         }
       },
@@ -1111,12 +1053,8 @@
           "name": "lisensi_digital_pesanan_item_id_pesanan_item_id_fk",
           "tableFrom": "lisensi_digital",
           "tableTo": "pesanan_item",
-          "columnsFrom": [
-            "pesanan_item_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["pesanan_item_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1124,12 +1062,8 @@
           "name": "lisensi_digital_user_id_users_id_fk",
           "tableFrom": "lisensi_digital",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1137,12 +1071,8 @@
           "name": "lisensi_digital_format_buku_id_format_buku_id_fk",
           "tableFrom": "lisensi_digital",
           "tableTo": "format_buku",
-          "columnsFrom": [
-            "format_buku_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["format_buku_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1194,9 +1124,7 @@
       "indexes": {
         "idx_lisensi_unduhan": {
           "name": "idx_lisensi_unduhan",
-          "columns": [
-            "lisensi_id"
-          ],
+          "columns": ["lisensi_id"],
           "isUnique": false
         }
       },
@@ -1205,12 +1133,8 @@
           "name": "lisensi_unduhan_lisensi_id_lisensi_digital_id_fk",
           "tableFrom": "lisensi_unduhan",
           "tableTo": "lisensi_digital",
-          "columnsFrom": [
-            "lisensi_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["lisensi_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1283,9 +1207,7 @@
       "indexes": {
         "idx_master_versi_format": {
           "name": "idx_master_versi_format",
-          "columns": [
-            "format_buku_id"
-          ],
+          "columns": ["format_buku_id"],
           "isUnique": false
         }
       },
@@ -1294,12 +1216,8 @@
           "name": "master_versi_format_buku_id_format_buku_id_fk",
           "tableFrom": "master_versi",
           "tableTo": "format_buku",
-          "columnsFrom": [
-            "format_buku_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["format_buku_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1381,10 +1299,7 @@
       "indexes": {
         "idx_notif_user": {
           "name": "idx_notif_user",
-          "columns": [
-            "user_id",
-            "dibaca_at"
-          ],
+          "columns": ["user_id", "dibaca_at"],
           "isUnique": false
         }
       },
@@ -1393,12 +1308,8 @@
           "name": "notifikasi_user_id_users_id_fk",
           "tableFrom": "notifikasi",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1526,9 +1437,7 @@
       "indexes": {
         "paket_kode_unique": {
           "name": "paket_kode_unique",
-          "columns": [
-            "kode"
-          ],
+          "columns": ["kode"],
           "isUnique": true
         }
       },
@@ -1644,17 +1553,12 @@
       "indexes": {
         "payout_royalti_kode_unique": {
           "name": "payout_royalti_kode_unique",
-          "columns": [
-            "kode"
-          ],
+          "columns": ["kode"],
           "isUnique": true
         },
         "uq_payout_user_periode": {
           "name": "uq_payout_user_periode",
-          "columns": [
-            "user_id",
-            "periode"
-          ],
+          "columns": ["user_id", "periode"],
           "isUnique": true
         }
       },
@@ -1663,12 +1567,8 @@
           "name": "payout_royalti_user_id_users_id_fk",
           "tableFrom": "payout_royalti",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1790,9 +1690,7 @@
       "indexes": {
         "idx_pembayaran_invoice": {
           "name": "idx_pembayaran_invoice",
-          "columns": [
-            "invoice_id"
-          ],
+          "columns": ["invoice_id"],
           "isUnique": false
         }
       },
@@ -1801,12 +1699,8 @@
           "name": "pembayaran_invoice_id_invoice_id_fk",
           "tableFrom": "pembayaran",
           "tableTo": "invoice",
-          "columnsFrom": [
-            "invoice_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["invoice_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1814,12 +1708,8 @@
           "name": "pembayaran_rekening_bank_id_rekening_bank_id_fk",
           "tableFrom": "pembayaran",
           "tableTo": "rekening_bank",
-          "columnsFrom": [
-            "rekening_bank_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["rekening_bank_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1937,9 +1827,7 @@
       "indexes": {
         "pengiriman_ulang_kode_unique": {
           "name": "pengiriman_ulang_kode_unique",
-          "columns": [
-            "kode"
-          ],
+          "columns": ["kode"],
           "isUnique": true
         }
       },
@@ -1948,12 +1836,8 @@
           "name": "pengiriman_ulang_pesanan_id_pesanan_id_fk",
           "tableFrom": "pengiriman_ulang",
           "tableTo": "pesanan",
-          "columnsFrom": [
-            "pesanan_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["pesanan_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2092,23 +1976,17 @@
       "indexes": {
         "pesanan_kode_unique": {
           "name": "pesanan_kode_unique",
-          "columns": [
-            "kode"
-          ],
+          "columns": ["kode"],
           "isUnique": true
         },
         "idx_pesanan_user": {
           "name": "idx_pesanan_user",
-          "columns": [
-            "user_id"
-          ],
+          "columns": ["user_id"],
           "isUnique": false
         },
         "idx_pesanan_status": {
           "name": "idx_pesanan_status",
-          "columns": [
-            "status"
-          ],
+          "columns": ["status"],
           "isUnique": false
         }
       },
@@ -2117,12 +1995,8 @@
           "name": "pesanan_user_id_users_id_fk",
           "tableFrom": "pesanan",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2130,12 +2004,8 @@
           "name": "pesanan_proyek_id_proyek_buku_id_fk",
           "tableFrom": "pesanan",
           "tableTo": "proyek_buku",
-          "columnsFrom": [
-            "proyek_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["proyek_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2248,12 +2118,8 @@
           "name": "pesanan_item_pesanan_id_pesanan_id_fk",
           "tableFrom": "pesanan_item",
           "tableTo": "pesanan",
-          "columnsFrom": [
-            "pesanan_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["pesanan_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2261,12 +2127,8 @@
           "name": "pesanan_item_format_buku_id_format_buku_id_fk",
           "tableFrom": "pesanan_item",
           "tableTo": "format_buku",
-          "columnsFrom": [
-            "format_buku_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["format_buku_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2324,10 +2186,7 @@
       "indexes": {
         "uq_proyek_addon": {
           "name": "uq_proyek_addon",
-          "columns": [
-            "proyek_id",
-            "addon_id"
-          ],
+          "columns": ["proyek_id", "addon_id"],
           "isUnique": true
         }
       },
@@ -2336,12 +2195,8 @@
           "name": "proyek_addon_proyek_id_proyek_buku_id_fk",
           "tableFrom": "proyek_addon",
           "tableTo": "proyek_buku",
-          "columnsFrom": [
-            "proyek_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["proyek_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2349,12 +2204,8 @@
           "name": "proyek_addon_addon_id_addon_id_fk",
           "tableFrom": "proyek_addon",
           "tableTo": "addon",
-          "columnsFrom": [
-            "addon_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["addon_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2556,23 +2407,17 @@
       "indexes": {
         "proyek_buku_kode_unique": {
           "name": "proyek_buku_kode_unique",
-          "columns": [
-            "kode"
-          ],
+          "columns": ["kode"],
           "isUnique": true
         },
         "idx_proyek_status": {
           "name": "idx_proyek_status",
-          "columns": [
-            "status"
-          ],
+          "columns": ["status"],
           "isUnique": false
         },
         "idx_proyek_user": {
           "name": "idx_proyek_user",
-          "columns": [
-            "user_id"
-          ],
+          "columns": ["user_id"],
           "isUnique": false
         }
       },
@@ -2581,12 +2426,8 @@
           "name": "proyek_buku_user_id_users_id_fk",
           "tableFrom": "proyek_buku",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2594,12 +2435,8 @@
           "name": "proyek_buku_paket_id_paket_id_fk",
           "tableFrom": "proyek_buku",
           "tableTo": "paket",
-          "columnsFrom": [
-            "paket_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["paket_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2682,12 +2519,8 @@
           "name": "proyek_riwayat_proyek_id_proyek_buku_id_fk",
           "tableFrom": "proyek_riwayat",
           "tableTo": "proyek_buku",
-          "columnsFrom": [
-            "proyek_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["proyek_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2802,9 +2635,7 @@
       "indexes": {
         "refund_kode_unique": {
           "name": "refund_kode_unique",
-          "columns": [
-            "kode"
-          ],
+          "columns": ["kode"],
           "isUnique": true
         }
       },
@@ -2813,12 +2644,8 @@
           "name": "refund_invoice_id_invoice_id_fk",
           "tableFrom": "refund",
           "tableTo": "invoice",
-          "columnsFrom": [
-            "invoice_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["invoice_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2826,12 +2653,8 @@
           "name": "refund_pesanan_id_pesanan_id_fk",
           "tableFrom": "refund",
           "tableTo": "pesanan",
-          "columnsFrom": [
-            "pesanan_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["pesanan_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2839,12 +2662,8 @@
           "name": "refund_proyek_id_proyek_buku_id_fk",
           "tableFrom": "refund",
           "tableTo": "proyek_buku",
-          "columnsFrom": [
-            "proyek_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["proyek_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2852,12 +2671,8 @@
           "name": "refund_user_id_users_id_fk",
           "tableFrom": "refund",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2926,12 +2741,8 @@
           "name": "refund_item_refund_id_refund_id_fk",
           "tableFrom": "refund_item",
           "tableTo": "refund",
-          "columnsFrom": [
-            "refund_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["refund_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2939,12 +2750,8 @@
           "name": "refund_item_pesanan_item_id_pesanan_item_id_fk",
           "tableFrom": "refund_item",
           "tableTo": "pesanan_item",
-          "columnsFrom": [
-            "pesanan_item_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["pesanan_item_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3017,9 +2824,7 @@
       "indexes": {
         "rekening_bank_kode_unique": {
           "name": "rekening_bank_kode_unique",
-          "columns": [
-            "kode"
-          ],
+          "columns": ["kode"],
           "isUnique": true
         }
       },
@@ -3109,12 +2914,8 @@
           "name": "revisi_tahap_id_tahap_produksi_id_fk",
           "tableFrom": "revisi",
           "tableTo": "tahap_produksi",
-          "columnsFrom": [
-            "tahap_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["tahap_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3208,10 +3009,7 @@
       "indexes": {
         "idx_ledger_user": {
           "name": "idx_ledger_user",
-          "columns": [
-            "user_id",
-            "created_at"
-          ],
+          "columns": ["user_id", "created_at"],
           "isUnique": false
         }
       },
@@ -3220,12 +3018,8 @@
           "name": "royalti_ledger_user_id_users_id_fk",
           "tableFrom": "royalti_ledger",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3233,12 +3027,8 @@
           "name": "royalti_ledger_proyek_id_proyek_buku_id_fk",
           "tableFrom": "royalti_ledger",
           "tableTo": "proyek_buku",
-          "columnsFrom": [
-            "proyek_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["proyek_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3246,12 +3036,8 @@
           "name": "royalti_ledger_pesanan_item_id_pesanan_item_id_fk",
           "tableFrom": "royalti_ledger",
           "tableTo": "pesanan_item",
-          "columnsFrom": [
-            "pesanan_item_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["pesanan_item_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3309,16 +3095,12 @@
       "indexes": {
         "sessions_token_hash_unique": {
           "name": "sessions_token_hash_unique",
-          "columns": [
-            "token_hash"
-          ],
+          "columns": ["token_hash"],
           "isUnique": true
         },
         "idx_sessions_user": {
           "name": "idx_sessions_user",
-          "columns": [
-            "user_id"
-          ],
+          "columns": ["user_id"],
           "isUnique": false
         }
       },
@@ -3327,12 +3109,8 @@
           "name": "sessions_user_id_users_id_fk",
           "tableFrom": "sessions",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3450,17 +3228,12 @@
       "indexes": {
         "uq_tahap_proyek": {
           "name": "uq_tahap_proyek",
-          "columns": [
-            "proyek_id",
-            "tahap"
-          ],
+          "columns": ["proyek_id", "tahap"],
           "isUnique": true
         },
         "idx_tahap_status": {
           "name": "idx_tahap_status",
-          "columns": [
-            "status"
-          ],
+          "columns": ["status"],
           "isUnique": false
         }
       },
@@ -3469,12 +3242,8 @@
           "name": "tahap_produksi_proyek_id_proyek_buku_id_fk",
           "tableFrom": "tahap_produksi",
           "tableTo": "proyek_buku",
-          "columnsFrom": [
-            "proyek_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["proyek_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3578,9 +3347,7 @@
       "indexes": {
         "users_email_unique": {
           "name": "users_email_unique",
-          "columns": [
-            "email"
-          ],
+          "columns": ["email"],
           "isUnique": true
         }
       },

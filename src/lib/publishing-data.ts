@@ -7,6 +7,7 @@ export type BookFormat = {
   weightGram?: number | undefined;
   isbn?: string | undefined;
   masterFile?: string | undefined;
+  masterFileKey?: string | undefined;
   active: boolean;
 };
 
@@ -262,6 +263,9 @@ export type PublishingPackage = {
   exemplarCopies: number;
   includedAddOns: string[];
   popular?: boolean;
+  royaltyCetak?: number | undefined;
+  royaltyDigital?: number | undefined;
+  active?: boolean | undefined;
 };
 
 export type PublishingAddOn = {
@@ -269,6 +273,7 @@ export type PublishingAddOn = {
   name: string;
   price: number;
   detail: string;
+  active?: boolean | undefined;
 };
 
 export type BankAccount = {
@@ -276,6 +281,13 @@ export type BankAccount = {
   bank: string;
   number: string;
   holder: string;
+  active: boolean;
+};
+
+export type QrisConfig = {
+  imageUrl: string;
+  merchantName: string;
+  nmid?: string | undefined;
   active: boolean;
 };
 

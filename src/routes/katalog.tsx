@@ -64,26 +64,7 @@ function CatalogPage() {
 
   const categories = ["Semua", ...BOOK_CATEGORIES];
   const formats = ["Semua format", "Cetak", "PDF", "EPUB"];
-
-  const salesCountBySlug = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const order of state.orders) {
-      if (
-        order.jenis !== "pembaca" ||
-        ["menunggu_pembayaran", "menunggu_verifikasi", "dibatalkan", "direfund"].includes(
-          order.status,
-        )
-      ) {
-        continue;
-      }
-      for (const item of order.items) {
-        if (!item.refunded) {
-          map.set(item.slug, (map.get(item.slug) ?? 0) + item.qty);
-        }
-      }
-    }
-    return map;
-  }, [state.orders]);
+  const salesCountBySlug = state.salesCountBySlug;
 
   const changeCategory = (item: string) => {
     setCategory(item);
@@ -132,7 +113,7 @@ function CatalogPage() {
     }
     if (sort === "Terlaris") {
       return [...filtered].sort(
-        (a, b) => (salesCountBySlug.get(b.slug) ?? 0) - (salesCountBySlug.get(a.slug) ?? 0),
+        (a, b) => (salesCountBySlug[b.slug] ?? 0) - (salesCountBySlug[a.slug] ?? 0),
       );
     }
     return [...filtered].sort((a, b) => {

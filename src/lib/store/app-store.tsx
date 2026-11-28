@@ -2,14 +2,42 @@
 // lalu invalidate. Keranjang tetap client-side (docs/06: tidak ada tabel keranjang).
 // Persona demo & localStorage persistence dihapus — identitas dari session nyata.
 
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
-import type { AdminOrder, IsbnRecord, OrderStatus, PayoutRecord, RefundRecord, VerificationItem } from "@/lib/admin-data";
+import type {
+  AdminOrder,
+  IsbnRecord,
+  OrderStatus,
+  PayoutRecord,
+  RefundRecord,
+  VerificationItem,
+} from "@/lib/admin-data";
 import type { AppNotification } from "@/lib/domain/enums";
 import type { AuthorProfile, AuthorProject, RoyaltyLedgerEntry } from "@/lib/author-data";
-import type { Book, BookFormatName, DigitalLicense, PlatformSettingsLike, SessionUserLike } from "@/lib/store/settings-like";
-import { getCatalog, getAuthorState, getAdminState, getReaderState, type PublicCatalog } from "@/functions/api/state";
+import type {
+  Book,
+  BookFormatName,
+  DigitalLicense,
+  PlatformSettingsLike,
+  SessionUserLike,
+} from "@/lib/store/settings-like";
+import {
+  getCatalog,
+  getAuthorState,
+  getAdminState,
+  getReaderState,
+  type PublicCatalog,
+} from "@/functions/api/state";
 import {
   advanceOrderStatus as _advanceOrderStatus,
   cancelOrder as _cancelOrder,
@@ -26,6 +54,7 @@ import {
   submitOrderComplaint as _submitOrderComplaint,
   submitOrderPaymentProof as _submitOrderPaymentProof,
   toggleOrderItemPrinted as _toggleOrderItemPrinted,
+  updateReplacementShipment as _updateReplacementShipment,
 } from "@/functions/api/orders";
 import {
   addThreadMessage as _addThreadMessage,
@@ -47,7 +76,10 @@ import {
   updateIsbnRecord as _updateIsbnRecord,
   uploadStageResult as _uploadStageResult,
 } from "@/functions/api/projects";
-import { rejectPayment as _rejectPayment, verifyPayment as _verifyPayment } from "@/functions/api/verifications";
+import {
+  rejectPayment as _rejectPayment,
+  verifyPayment as _verifyPayment,
+} from "@/functions/api/verifications";
 import {
   addManualLedgerAdjustment as _addManualLedgerAdjustment,
   completeRefund as _completeRefund,
@@ -58,8 +90,14 @@ import {
 } from "@/functions/api/finance";
 import { markNotificationRead as _markNotificationRead } from "@/functions/api/notifications";
 import {
+  deleteAddOn as _deleteAddOn,
+  deleteBankAccount as _deleteBankAccount,
+  deletePackage as _deletePackage,
+  deleteQrisSetting as _deleteQrisSetting,
   publishProjectToStore as _publishProjectToStore,
+  reorderPackages as _reorderPackages,
   saveBook as _saveBook,
+  saveQrisSetting as _saveQrisSetting,
   uploadBookMaster as _uploadBookMaster,
   uploadBookCovers as _uploadBookCovers,
   saveCoverGallery as _saveCoverGallery,
@@ -67,6 +105,9 @@ import {
   syncBankAccounts as _syncBankAccounts,
   syncPackages as _syncPackages,
   updatePlatformSettings as _updatePlatformSettings,
+  upsertAddOn as _upsertAddOn,
+  upsertBankAccount as _upsertBankAccount,
+  upsertPackage as _upsertPackage,
 } from "@/functions/api/store-admin";
 
 // Server functions di TanStack Start dipanggil dengan ({ data }) — bungkus sekali
@@ -90,6 +131,7 @@ const advanceOrderStatus = withData(_advanceOrderStatus);
 const createOrderShipment = withData(_createOrderShipment);
 const markOrderCompleted = withData(_markOrderCompleted);
 const createReplacementShipment = withData(_createReplacementShipment);
+const updateReplacementShipment = withData(_updateReplacementShipment);
 const createOrderRefund = withData(_createOrderRefund);
 const resetLicenseQuota = withData(_resetLicenseQuota);
 const addThreadMessage = withData(_addThreadMessage);
@@ -125,8 +167,16 @@ const uploadBookMaster = withData(_uploadBookMaster);
 const uploadBookCovers = withData(_uploadBookCovers);
 const saveCoverGallery = withData(_saveCoverGallery);
 const syncAddOns = withData(_syncAddOns);
+const upsertAddOn = withData(_upsertAddOn);
+const deleteAddOn = withData(_deleteAddOn);
 const syncBankAccounts = withData(_syncBankAccounts);
+const upsertBankAccount = withData(_upsertBankAccount);
+const deleteBankAccount = withData(_deleteBankAccount);
+const saveQrisSetting = withData(_saveQrisSetting);
 const syncPackages = withData(_syncPackages);
+const upsertPackage = withData(_upsertPackage);
+const reorderPackages = withData(_reorderPackages);
+const deletePackage = withData(_deletePackage);
 const updatePlatformSettings = withData(_updatePlatformSettings);
 
 export type CartItem = {
@@ -150,6 +200,7 @@ export type AppState = {
   user: SessionUserLike | null;
   cart: CartItem[];
   books: Book[];
+  salesCountBySlug: Record<string, number>;
   projects: AuthorProject[];
   orders: AdminOrder[];
   verifications: VerificationItem[];
@@ -185,10 +236,20 @@ type AppStoreContextValue = {
   extendOrderDeadline: (orderCode: string) => Promise<{ ok: boolean; message: string }>;
   cancelOrder: (orderCode: string) => Promise<{ ok: boolean; message: string }>;
   reorderFromOrder: (orderCode: string) => void;
-  submitOrderPaymentProof: (orderCode: string, payload: ProofPayload, file: File) => Promise<{ ok: boolean; message: string }>;
+  submitOrderPaymentProof: (
+    orderCode: string,
+    payload: ProofPayload,
+    file: File,
+  ) => Promise<{ ok: boolean; message: string }>;
   confirmOrderReceived: (orderCode: string) => Promise<{ ok: boolean; message: string }>;
-  submitOrderComplaint: (orderCode: string, itemIds: string[], reason: string) => Promise<{ ok: boolean; message: string }>;
-  downloadLicense: (licenseId: string) => Promise<{ ok: boolean; message?: string; quotaLeft: number }>;
+  submitOrderComplaint: (
+    orderCode: string,
+    itemIds: string[],
+    reason: string,
+  ) => Promise<{ ok: boolean; message: string }>;
+  downloadLicense: (
+    licenseId: string,
+  ) => Promise<{ ok: boolean; message?: string; quotaLeft: number }>;
   requestQuotaReset: (licenseId: string) => Promise<{ ok: boolean; message: string }>;
 
   // Author publishing
@@ -207,14 +268,36 @@ type AppStoreContextValue = {
   }) => Promise<{ ok: boolean; message: string; projectId?: string }>;
   replaceProjectDraft: (projectId: string, file: File) => Promise<{ ok: boolean; message: string }>;
   cancelProject: (projectId: string) => Promise<{ ok: boolean; message: string }>;
-  submitProjectPaymentProof: (projectId: string, payload: ProofPayload, file: File) => Promise<{ ok: boolean; message: string }>;
-  submitScopeInvoiceProof: (projectId: string, invoiceCode: string, payload: ProofPayload, file: File) => Promise<{ ok: boolean; message: string }>;
-  approveProjectStage: (projectId: string, options?: { chosenCoverId?: string }) => Promise<{ ok: boolean; message: string }>;
-  requestProjectRevision: (projectId: string, text: string, file?: File) => Promise<{ ok: boolean; message: string }>;
-  addThreadMessage: (projectId: string, role: "admin" | "penulis", text: string, file?: File) => Promise<{ ok: boolean; message: string }>;
+  submitProjectPaymentProof: (
+    projectId: string,
+    payload: ProofPayload,
+    file: File,
+  ) => Promise<{ ok: boolean; message: string }>;
+  submitScopeInvoiceProof: (
+    projectId: string,
+    invoiceCode: string,
+    payload: ProofPayload,
+    file: File,
+  ) => Promise<{ ok: boolean; message: string }>;
+  approveProjectStage: (
+    projectId: string,
+    options?: { chosenCoverId?: string },
+  ) => Promise<{ ok: boolean; message: string }>;
+  requestProjectRevision: (
+    projectId: string,
+    text: string,
+    file?: File,
+  ) => Promise<{ ok: boolean; message: string }>;
+  addThreadMessage: (
+    projectId: string,
+    role: "admin" | "penulis",
+    text: string,
+    file?: File,
+  ) => Promise<{ ok: boolean; message: string }>;
   updateAuthorProfile: (profile: {
     namaLengkapKtp: string;
     nik: string;
+    phone?: string;
     alamat: string;
     shippingAddress: { full: string; kecamatan: string; kota: string; postal: string };
     bankName: string;
@@ -225,63 +308,215 @@ type AppStoreContextValue = {
 
   // Admin verification
   verifyPayment: (verificationId: string) => Promise<{ ok: boolean; message: string }>;
-  rejectPayment: (verificationId: string, reason: string) => Promise<{ ok: boolean; message: string; voided: boolean; attempt: number }>;
+  rejectPayment: (
+    verificationId: string,
+    reason: string,
+  ) => Promise<{ ok: boolean; message: string; voided: boolean; attempt: number }>;
 
   // Admin projects & ISBN
-  toggleKurasiCheck: (projectId: string, index: number, done: boolean) => Promise<{ ok: boolean; message: string }>;
+  toggleKurasiCheck: (
+    projectId: string,
+    index: number,
+    done: boolean,
+  ) => Promise<{ ok: boolean; message: string }>;
   approveKurasi: (projectId: string) => Promise<{ ok: boolean; message: string }>;
-  rejectKurasiWithRefund: (projectId: string, reason: string) => Promise<{ ok: boolean; message: string }>;
+  rejectKurasiWithRefund: (
+    projectId: string,
+    reason: string,
+  ) => Promise<{ ok: boolean; message: string }>;
   uploadStageResult: (
     projectId: string,
     input: {
       file?: File | undefined;
+      coverBFile?: File | undefined;
       fileName?: string | undefined;
       adminNote: string;
-      coverOptions?: { id: string; label: string; fileName: string; size: string; note?: string | undefined }[] | undefined;
+      coverOptions?:
+        | {
+            id: string;
+            label: string;
+            fileName: string;
+            size: number | string;
+            note?: string | undefined;
+          }[]
+        | undefined;
     },
   ) => Promise<{ ok: boolean; message: string }>;
   createScopeChangeInvoice: (
     projectId: string,
-    input: { targetStage: "editing" | "layout_cover" | "proof_cetak"; description: string; amount: number },
+    input: {
+      targetStage: "editing" | "layout_cover" | "proof_cetak";
+      description: string;
+      amount: number;
+    },
   ) => Promise<{ ok: boolean; message: string }>;
-  updateIsbnRecord: (projectCode: string, patch: Partial<IsbnRecord>) => Promise<{ ok: boolean; message: string }>;
-  ensurePrepublishListing: (projectId: string) => Promise<{ ok: boolean; slug?: string; message: string }>;
+  updateIsbnRecord: (
+    projectCode: string,
+    patch: Partial<IsbnRecord>,
+  ) => Promise<{ ok: boolean; message: string }>;
+  ensurePrepublishListing: (
+    projectId: string,
+  ) => Promise<{ ok: boolean; slug?: string; message: string }>;
   markIsbnSubmitted: (projectCode: string) => Promise<{ ok: boolean; message: string }>;
   markIsbnIssuedAndReady: (projectCode: string) => Promise<{ ok: boolean; message: string }>;
 
   // Admin store
   saveBook: (book: Book, isNew: boolean) => Promise<{ ok: boolean; message: string }>;
-  uploadBookMaster: (slug: string, format: BookFormatName, file: File) => Promise<{ ok: boolean; message: string; key?: string }>;
-  uploadBookCovers: (slug: string, files: File[]) => Promise<{ ok: boolean; message: string; urls?: string[] }>;
-  saveCoverGallery: (slug: string, gallery: string[], utama: string) => Promise<{ ok: boolean; message: string }>;
-  publishProjectToStore: (projectId: string, book: Book) => Promise<{ ok: boolean; message: string }>;
+  uploadBookMaster: (
+    slug: string,
+    format: BookFormatName,
+    file: File,
+  ) => Promise<{ ok: boolean; message: string; key?: string }>;
+  uploadBookCovers: (
+    slug: string,
+    files: File[],
+  ) => Promise<{ ok: boolean; message: string; urls?: string[] }>;
+  saveCoverGallery: (
+    slug: string,
+    gallery: string[],
+    utama: string,
+  ) => Promise<{ ok: boolean; message: string }>;
+  publishProjectToStore: (
+    projectId: string,
+    book: Book,
+  ) => Promise<{ ok: boolean; message: string }>;
 
   // Admin orders / POD
-  toggleOrderItemPrinted: (orderCode: string, itemId: string, printed: boolean) => Promise<{ ok: boolean; message: string }>;
+  toggleOrderItemPrinted: (
+    orderCode: string,
+    itemId: string,
+    printed: boolean,
+  ) => Promise<{ ok: boolean; message: string }>;
   advanceOrderStatus: (orderCode: string) => Promise<{ ok: boolean; message: string }>;
-  createOrderShipment: (orderCode: string, courier: string) => Promise<{ ok: boolean; message: string; resi?: string }>;
+  createOrderShipment: (
+    orderCode: string,
+    courier: string,
+  ) => Promise<{ ok: boolean; message: string; resi?: string }>;
   markOrderCompleted: (orderCode: string) => Promise<{ ok: boolean; message: string }>;
-  createReplacementShipment: (orderCode: string, reason: string) => Promise<{ ok: boolean; message: string }>;
-  createOrderRefund: (orderCode: string, input: { reason: string; amount: number; itemIds: string[] }) => Promise<{ ok: boolean; message: string }>;
+  createReplacementShipment: (
+    orderCode: string,
+    reason: string,
+  ) => Promise<{ ok: boolean; message: string }>;
+  updateReplacementShipment: (
+    replacementCode: string,
+    action: "dikemas" | "dikirim" | "selesai",
+    courier?: string,
+  ) => Promise<{ ok: boolean; message: string; resi?: string }>;
+  createOrderRefund: (
+    orderCode: string,
+    input: { reason: string; amount: number; itemIds: string[] },
+  ) => Promise<{ ok: boolean; message: string }>;
   resetLicenseQuota: (licenseId: string) => Promise<{ ok: boolean; message: string }>;
 
   // Admin finance & settings
-  generatePayoutsForPeriod: (periodYYYYMM: string) => Promise<{ ok: boolean; message: string; created: number; rolledOver: number }>;
+  generatePayoutsForPeriod: (
+    periodYYYYMM: string,
+  ) => Promise<{ ok: boolean; message: string; created: number; rolledOver: number }>;
   markPayoutPaid: (payoutId: string, file?: File) => Promise<{ ok: boolean; message: string }>;
-  markPayoutRolledOver: (payoutId: string, reason: string) => Promise<{ ok: boolean; message: string }>;
+  markPayoutRolledOver: (
+    payoutId: string,
+    reason: string,
+  ) => Promise<{ ok: boolean; message: string }>;
   completeRefund: (refundCode: string, file?: File) => Promise<{ ok: boolean; message: string }>;
-  addManualLedgerAdjustment: (writer: string, amount: number, desc: string, userId?: string) => Promise<{ ok: boolean; message: string }>;
-  verifyAuthorBank: (writer: string, verified: boolean, userId?: string) => Promise<{ ok: boolean; message: string }>;
-  updateSettings: (patch: Partial<PlatformSettingsLike>) => Promise<{ ok: boolean; message: string }>;
+  addManualLedgerAdjustment: (
+    writer: string,
+    amount: number,
+    desc: string,
+    userId?: string,
+  ) => Promise<{ ok: boolean; message: string }>;
+  verifyAuthorBank: (
+    writer: string,
+    verified: boolean,
+    userId?: string,
+  ) => Promise<{ ok: boolean; message: string }>;
+  updateSettings: (
+    patch: Partial<PlatformSettingsLike>,
+  ) => Promise<{ ok: boolean; message: string }>;
+  saveBankAccount: (input: {
+    id?: string;
+    bank: string;
+    number: string;
+    holder: string;
+    active: boolean;
+  }) => Promise<{ ok: boolean; message: string }>;
+  deleteBankAccount: (id: string) => Promise<{ ok: boolean; message: string }>;
+  saveQrisSetting: (input: {
+    file?: File | null;
+    merchantName: string;
+    nmid?: string;
+    active: boolean;
+  }) => Promise<{ ok: boolean; message: string }>;
+  deleteQrisSetting: () => Promise<{ ok: boolean; message: string }>;
+  savePackage: (input: {
+    originalCode?: string;
+    code?: string;
+    name: string;
+    description: string;
+    price: number;
+    exemplarCopies: number;
+    features: string[];
+    includedAddOns: string[];
+    royaltyCetak?: number;
+    royaltyDigital?: number;
+    popular: boolean;
+    active: boolean;
+  }) => Promise<{ ok: boolean; message: string }>;
+  reorderPackages: (codes: string[]) => Promise<{ ok: boolean; message: string }>;
+  deletePackage: (code: string) => Promise<{ ok: boolean; message: string }>;
+  saveAddOn: (input: {
+    id?: string;
+    name: string;
+    detail: string;
+    price: number;
+    active: boolean;
+  }) => Promise<{ ok: boolean; message: string }>;
+  deleteAddOn: (id: string) => Promise<{ ok: boolean; message: string }>;
 };
 
 const AppStoreContext = createContext<AppStoreContextValue | null>(null);
+
+const CART_STORAGE_KEY = "ruang-naskah:cart:v1";
 
 export function AppStoreProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const location = useLocation();
   const isAdminRoute = location.pathname.startsWith("/admin");
   const [cart, setCartState] = useState<CartItem[]>([]);
+  const cartHydratedRef = useRef(false);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(CART_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as unknown;
+        if (Array.isArray(parsed)) {
+          const valid = parsed.filter(
+            (i): i is CartItem =>
+              Boolean(i) &&
+              typeof i === "object" &&
+              typeof (i as CartItem).slug === "string" &&
+              typeof (i as CartItem).format === "string" &&
+              typeof (i as CartItem).price === "number" &&
+              typeof (i as CartItem).qty === "number" &&
+              typeof (i as CartItem).physical === "boolean",
+          );
+          if (valid.length > 0) setCartState(valid);
+        }
+      }
+    } catch {
+      // abaikan storage tidak tersedia
+    }
+    cartHydratedRef.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!cartHydratedRef.current) return;
+    try {
+      window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+    } catch {
+      // abaikan kuota storage penuh
+    }
+  }, [cart]);
 
   const catalog = useQuery<PublicCatalog>({
     queryKey: ["catalog"],
@@ -312,6 +547,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       packages: cat?.packages ?? [],
       addOns: cat?.addOns ?? [],
       bankAccounts: cat?.bankAccounts ?? [],
+      qris: cat?.qris ?? null,
       defaultRoyaltyCetak: cat?.defaultRoyaltyCetak ?? 10,
       defaultRoyaltyDigital: cat?.defaultRoyaltyDigital ?? 40,
       minPayout: cat?.minPayout ?? 100000,
@@ -329,13 +565,16 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   }, [catalog.data, admin.data, isAdminRoute]);
 
   const state = useMemo<AppState>(() => {
-    const readerData = reader.data && "user" in reader.data && reader.data.user ? reader.data : null;
-    const authorData = author.data && "user" in author.data && author.data.user ? author.data : null;
+    const readerData =
+      reader.data && "user" in reader.data && reader.data.user ? reader.data : null;
+    const authorData =
+      author.data && "user" in author.data && author.data.user ? author.data : null;
     const adminData = admin.data && "user" in admin.data && admin.data.user ? admin.data : null;
     return {
       user: readerData?.user ?? adminData?.user ?? authorData?.user ?? null,
       cart,
-      books: catalog.data?.books ?? [],
+      books: isAdminRoute && adminData ? adminData.books : (catalog.data?.books ?? []),
+      salesCountBySlug: catalog.data?.salesCountBySlug ?? {},
       projects: isAdminRoute ? (adminData?.projects ?? []) : (authorData?.projects ?? []),
       orders: isAdminRoute ? (adminData?.orders ?? []) : (readerData?.orders ?? []),
       verifications: adminData?.verifications ?? [],
@@ -474,7 +713,11 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         setCartState([]);
         await invalidate();
       }
-      return { ok: result.ok, message: result.message ?? "", ...(result.order ? { order: result.order } : {}) };
+      return {
+        ok: result.ok,
+        message: result.message ?? "",
+        ...(result.order ? { order: result.order } : {}),
+      };
     },
     [state.cart, invalidate],
   );
@@ -564,6 +807,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       fd.set("packageName", input.packageName);
       fd.set("addOns", JSON.stringify(input.addOns));
       fd.set("title", input.title);
+      fd.set("penName", input.penName);
       fd.set("category", input.category);
       fd.set("synopsis", input.synopsis);
       fd.set("targetReader", input.targetReader);
@@ -747,9 +991,18 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       projectId: string,
       input: {
         file?: File | undefined;
+        coverBFile?: File | undefined;
         fileName?: string | undefined;
         adminNote: string;
-        coverOptions?: { id: string; label: string; fileName: string; size: string; note?: string | undefined }[] | undefined;
+        coverOptions?:
+          | {
+              id: string;
+              label: string;
+              fileName: string;
+              size: number | string;
+              note?: string | undefined;
+            }[]
+          | undefined;
       },
     ) => {
       const fd = new FormData();
@@ -757,6 +1010,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       fd.set("adminNote", input.adminNote);
       fd.set("coverOptions", JSON.stringify(input.coverOptions ?? []));
       if (input.file) fd.set("file", input.file);
+      if (input.coverBFile) fd.set("coverBFile", input.coverBFile);
       if (input.fileName) fd.set("fileName", input.fileName);
       const result = await uploadStageResult(fd);
       await invalidate();
@@ -768,7 +1022,11 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   const createScopeChangeInvoiceAction = useCallback(
     async (
       projectId: string,
-      input: { targetStage: "editing" | "layout_cover" | "proof_cetak"; description: string; amount: number },
+      input: {
+        targetStage: "editing" | "layout_cover" | "proof_cetak";
+        description: string;
+        amount: number;
+      },
     ) => {
       const result = await createScopeChangeInvoice({ projectId, ...input });
       await invalidate();
@@ -783,7 +1041,9 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         projectCode,
         ...(patch.isbnCetak !== undefined ? { isbnCetak: patch.isbnCetak } : {}),
         ...(patch.isbnDigital !== undefined ? { isbnDigital: patch.isbnDigital } : {}),
-        ...(patch.legal?.depositEksemplar !== undefined ? { depositEksemplar: patch.legal.depositEksemplar } : {}),
+        ...(patch.legal?.depositEksemplar !== undefined
+          ? { depositEksemplar: patch.legal.depositEksemplar }
+          : {}),
         ...(patch.legal?.haki !== undefined ? { haki: patch.legal.haki } : {}),
       });
       await invalidate();
@@ -864,7 +1124,10 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
 
   const publishProjectToStoreAction = useCallback(
     async (projectId: string, book: Book) => {
-      const result = await publishProjectToStore({ isNew: false, book: { ...book, proyekId: book.proyekId ?? projectId } });
+      const result = await publishProjectToStore({
+        isNew: false,
+        book: { ...book, proyekId: book.proyekId ?? projectId },
+      });
       await invalidate();
       return result;
     },
@@ -914,6 +1177,23 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   const createReplacementShipmentAction = useCallback(
     async (orderCode: string, reason: string) => {
       const result = await createReplacementShipment({ orderCode, reason });
+      await invalidate();
+      return result;
+    },
+    [invalidate],
+  );
+
+  const updateReplacementShipmentAction = useCallback(
+    async (
+      replacementCode: string,
+      action: "dikemas" | "dikirim" | "selesai",
+      courier?: string,
+    ) => {
+      const result = await updateReplacementShipment({
+        replacementCode,
+        action,
+        ...(courier ? { courier } : {}),
+      });
       await invalidate();
       return result;
     },
@@ -1009,15 +1289,133 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
 
   const updateSettingsAction = useCallback(
     async (patch: Partial<PlatformSettingsLike>) => {
-      const { packages, addOns, bankAccounts, ...scalars } = patch;
+      const { packages, addOns, bankAccounts, qris: _qris, ...scalars } = patch;
       if (Object.keys(scalars).length > 0) {
-        await updatePlatformSettings(scalars as Record<string, unknown>);
+        const res = await updatePlatformSettings(scalars as Record<string, unknown>);
+        if (!res.ok) return { ok: false as const, message: res.message };
       }
-      if (packages) await syncPackages(packages);
-      if (addOns) await syncAddOns(addOns);
-      if (bankAccounts) await syncBankAccounts(bankAccounts);
+      if (packages) {
+        const res = await syncPackages(packages);
+        if (!res.ok) return { ok: false as const, message: res.message };
+      }
+      if (addOns) {
+        const res = await syncAddOns(addOns);
+        if (!res.ok) return { ok: false as const, message: res.message };
+      }
+      if (bankAccounts) {
+        const res = await syncBankAccounts(bankAccounts);
+        if (!res.ok) return { ok: false as const, message: res.message };
+      }
       await invalidate();
       return { ok: true as const, message: "Pengaturan tersimpan." };
+    },
+    [invalidate],
+  );
+
+  const saveBankAccountAction = useCallback(
+    async (input: {
+      id?: string;
+      bank: string;
+      number: string;
+      holder: string;
+      active: boolean;
+    }) => {
+      const res = await upsertBankAccount(input);
+      if (res.ok) await invalidate();
+      return res;
+    },
+    [invalidate],
+  );
+
+  const deleteBankAccountAction = useCallback(
+    async (id: string) => {
+      const res = await deleteBankAccount({ id });
+      if (res.ok) await invalidate();
+      return res;
+    },
+    [invalidate],
+  );
+
+  const saveQrisSettingAction = useCallback(
+    async (input: { file?: File | null; merchantName: string; nmid?: string; active: boolean }) => {
+      const fd = new FormData();
+      if (input.file) fd.set("file", input.file);
+      fd.set("merchantName", input.merchantName);
+      fd.set("nmid", input.nmid ?? "");
+      fd.set("active", String(input.active));
+      const res = await saveQrisSetting(fd);
+      if (res.ok) await invalidate();
+      return { ok: res.ok, message: res.message };
+    },
+    [invalidate],
+  );
+
+  const deleteQrisSettingAction = useCallback(async () => {
+    const res = await _deleteQrisSetting();
+    if (res.ok) await invalidate();
+    return res;
+  }, [invalidate]);
+
+  const savePackageAction = useCallback(
+    async (input: {
+      originalCode?: string;
+      code?: string;
+      name: string;
+      description: string;
+      price: number;
+      exemplarCopies: number;
+      features: string[];
+      includedAddOns: string[];
+      royaltyCetak?: number;
+      royaltyDigital?: number;
+      popular: boolean;
+      active: boolean;
+    }) => {
+      const res = await upsertPackage(input);
+      if (res.ok) await invalidate();
+      return res;
+    },
+    [invalidate],
+  );
+
+  const reorderPackagesAction = useCallback(
+    async (codes: string[]) => {
+      const res = await reorderPackages({ codes });
+      if (res.ok) await invalidate();
+      return res;
+    },
+    [invalidate],
+  );
+
+  const deletePackageAction = useCallback(
+    async (code: string) => {
+      const res = await deletePackage({ code });
+      if (res.ok) await invalidate();
+      return res;
+    },
+    [invalidate],
+  );
+
+  const saveAddOnAction = useCallback(
+    async (input: {
+      id?: string;
+      name: string;
+      detail: string;
+      price: number;
+      active: boolean;
+    }) => {
+      const res = await upsertAddOn(input);
+      if (res.ok) await invalidate();
+      return res;
+    },
+    [invalidate],
+  );
+
+  const deleteAddOnAction = useCallback(
+    async (id: string) => {
+      const res = await deleteAddOn({ id });
+      if (res.ok) await invalidate();
+      return res;
     },
     [invalidate],
   );
@@ -1071,6 +1469,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       createOrderShipment: createOrderShipmentAction,
       markOrderCompleted: markOrderCompletedAction,
       createReplacementShipment: createReplacementShipmentAction,
+      updateReplacementShipment: updateReplacementShipmentAction,
       createOrderRefund: createOrderRefundAction,
       resetLicenseQuota: resetLicenseQuotaAction,
       generatePayoutsForPeriod: generatePayoutsAction,
@@ -1080,6 +1479,15 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       addManualLedgerAdjustment: addManualLedgerAdjustmentAction,
       verifyAuthorBank: verifyAuthorBankAction,
       updateSettings: updateSettingsAction,
+      saveBankAccount: saveBankAccountAction,
+      deleteBankAccount: deleteBankAccountAction,
+      saveQrisSetting: saveQrisSettingAction,
+      deleteQrisSetting: deleteQrisSettingAction,
+      savePackage: savePackageAction,
+      reorderPackages: reorderPackagesAction,
+      deletePackage: deletePackageAction,
+      saveAddOn: saveAddOnAction,
+      deleteAddOn: deleteAddOnAction,
     }),
     [
       state,
@@ -1129,6 +1537,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       createOrderShipmentAction,
       markOrderCompletedAction,
       createReplacementShipmentAction,
+      updateReplacementShipmentAction,
       createOrderRefundAction,
       resetLicenseQuotaAction,
       generatePayoutsAction,
@@ -1138,6 +1547,15 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       addManualLedgerAdjustmentAction,
       verifyAuthorBankAction,
       updateSettingsAction,
+      saveBankAccountAction,
+      deleteBankAccountAction,
+      saveQrisSettingAction,
+      deleteQrisSettingAction,
+      savePackageAction,
+      reorderPackagesAction,
+      deletePackageAction,
+      saveAddOnAction,
+      deleteAddOnAction,
     ],
   );
 

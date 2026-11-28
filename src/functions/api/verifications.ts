@@ -8,7 +8,14 @@ import { calculateRoyaltyAmount } from "@/lib/domain/state-machine";
 import { getDb } from "../../server/db";
 import { requireAdmin } from "../../server/auth";
 import { getSettings } from "../../server/settings";
-import { audit, notifyAdmins, notifyUser, claimOrderStatus, resolveBookAuthorUserId, HOUR_MS } from "../../server/api/helpers";
+import {
+  audit,
+  notifyAdmins,
+  notifyUser,
+  claimOrderStatus,
+  resolveBookAuthorUserId,
+  HOUR_MS,
+} from "../../server/api/helpers";
 import { kodeLisensi } from "../../server/codes";
 import { composeVerificationsFrom } from "../../server/api/internal";
 import { loadAll } from "../../server/api/load";
@@ -46,15 +53,30 @@ export const verifyPayment = createServerFn({ method: "POST" })
     const [pembayaran] = await db
       .select()
       .from(pembayaranTable)
-      .where(and(eq(pembayaranTable.id, data.verificationId), eq(pembayaranTable.status, "menunggu_verifikasi")))
+      .where(
+        and(
+          eq(pembayaranTable.id, data.verificationId),
+          eq(pembayaranTable.status, "menunggu_verifikasi"),
+        ),
+      )
       .limit(1);
-    if (!pembayaran) return { ok: false, message: "Bukti transfer tidak ditemukan / sudah diproses." };
+    if (!pembayaran)
+      return { ok: false, message: "Bukti transfer tidak ditemukan / sudah diproses." };
     const [inv] = await db
       .select()
       .from(invoiceTable)
       .where(eq(invoiceTable.id, pembayaran.invoiceId))
       .limit(1);
     if (!inv) return { ok: false, message: "Invoice tidak ditemukan." };
+    if (inv.status !== "menunggu_verifikasi") {
+      return { ok: false, message: "Invoice tidak dalam status menunggu verifikasi." };
+    }
+    if (pembayaran.createdAt > inv.kadaluarsaAt) {
+      return {
+        ok: false,
+        message: "Bukti transfer diunggah melewati batas waktu kadaluarsa invoice.",
+      };
+    }
     if (pembayaran.nominal !== inv.jumlah) {
       return {
         ok: false,
@@ -66,7 +88,11 @@ export const verifyPayment = createServerFn({ method: "POST" })
     const settings = await getSettings(db);
 
     if (inv.tipe === "jasa_penerbitan") {
-      const [proyek] = await db.select().from(proyekBuku).where(eq(proyekBuku.id, inv.proyekId ?? "")).limit(1);
+      const [proyek] = await db
+        .select()
+        .from(proyekBuku)
+        .where(eq(proyekBuku.id, inv.proyekId ?? ""))
+        .limit(1);
       if (!proyek) return { ok: false, message: "Proyek tidak ditemukan." };
       await db
         .update(pembayaranTable)
@@ -81,7 +107,8 @@ export const verifyPayment = createServerFn({ method: "POST" })
         .set({
           status: "kurasi",
           estimasi: "Pembayaran lunas — naskah sedang dinilai di tahap Kurasi (SLA 3 hari).",
-          kurasiChecklist: proyek.kurasiChecklist.length > 0 ? proyek.kurasiChecklist : DEFAULT_KURASI_CHECKLIST,
+          kurasiChecklist:
+            proyek.kurasiChecklist.length > 0 ? proyek.kurasiChecklist : DEFAULT_KURASI_CHECKLIST,
           updatedAt: now,
         })
         .where(and(eq(proyekBuku.id, proyek.id), eq(proyekBuku.status, "menunggu_verifikasi")))
@@ -114,7 +141,11 @@ export const verifyPayment = createServerFn({ method: "POST" })
     }
 
     if (inv.tipe === "jasa_scope") {
-      const [proyek] = await db.select().from(proyekBuku).where(eq(proyekBuku.id, inv.proyekId ?? "")).limit(1);
+      const [proyek] = await db
+        .select()
+        .from(proyekBuku)
+        .where(eq(proyekBuku.id, inv.proyekId ?? ""))
+        .limit(1);
       if (!proyek) return { ok: false, message: "Proyek tidak ditemukan." };
       await db
         .update(pembayaranTable)
@@ -124,7 +155,8 @@ export const verifyPayment = createServerFn({ method: "POST" })
         .update(invoiceTable)
         .set({ status: "lunas", updatedAt: now })
         .where(eq(invoiceTable.id, inv.id));
-      const targetStage = (inv.targetStage ?? "editing") as "editing" | "layout_cover" | "proof_cetak";
+      const targetStage = (inv.targetStage ?? "editing") as
+        "editing" | "layout_cover" | "proof_cetak";
       await db
         .update(proyekBuku)
         .set({
@@ -172,7 +204,12 @@ export const verifyPayment = createServerFn({ method: "POST" })
     const claimedPay = await db
       .update(pembayaranTable)
       .set({ status: "terverifikasi", verifiedBy: admin.id, verifiedAt: now, updatedAt: now })
-      .where(and(eq(pembayaranTable.id, pembayaran.id), eq(pembayaranTable.status, "menunggu_verifikasi")))
+      .where(
+        and(
+          eq(pembayaranTable.id, pembayaran.id),
+          eq(pembayaranTable.status, "menunggu_verifikasi"),
+        ),
+      )
       .returning({ id: pembayaranTable.id });
     if (claimedPay.length === 0) return { ok: false, message: "Bukti transfer sudah diproses." };
 
@@ -186,7 +223,9 @@ export const verifyPayment = createServerFn({ method: "POST" })
       .set({ status: "lunas", updatedAt: now })
       .where(eq(invoiceTable.id, inv.id));
 
-    const buyer = (await db.select().from(usersTable).where(eq(usersTable.id, pesananRow.userId)).limit(1))[0];
+    const buyer = (
+      await db.select().from(usersTable).where(eq(usersTable.id, pesananRow.userId)).limit(1)
+    )[0];
     const watermark = buyer ? `${buyer.nama} — ${buyer.email}` : pesananRow.kode;
 
     for (const item of items) {
@@ -256,12 +295,21 @@ export const verifyPayment = createServerFn({ method: "POST" })
         link: `/pesanan/${pesananRow.kode}`,
       });
     }
-    await notifyAdmins(db, {
-      tipe: "pod",
-      judul: `Order ${pesananRow.kode} dibayar — masuk antrean POD`,
-      isi: `${items.filter((i) => i.jenis === "fisik").reduce((s, i) => s + i.qty, 0)} eksemplar cetak menunggu produksi.`,
-      link: `/admin/pesanan/${pesananRow.kode}`,
-    });
+    if (hasPhysical) {
+      await notifyAdmins(db, {
+        tipe: "pod",
+        judul: `Order ${pesananRow.kode} dibayar — masuk antrean POD`,
+        isi: `${items.filter((i) => i.jenis === "fisik").reduce((s, i) => s + i.qty, 0)} eksemplar cetak menunggu produksi.`,
+        link: `/admin/pesanan/${pesananRow.kode}`,
+      });
+    } else {
+      await notifyAdmins(db, {
+        tipe: "order",
+        judul: `Order digital ${pesananRow.kode} lunas`,
+        isi: "Lisensi e-book otomatis aktif di Library pembeli.",
+        link: `/admin/pesanan/${pesananRow.kode}`,
+      });
+    }
     await audit(db, {
       userId: admin.id,
       aksi: "verifikasi_order",
@@ -281,48 +329,95 @@ export const rejectPayment = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     z.object({ verificationId: z.string(), reason: z.string() }).parse(input),
   )
-  .handler(async ({ data }): Promise<{ ok: boolean; message: string; voided: boolean; attempt: number }> => {
-    const admin = await requireAdmin();
-    const db = await getDb();
-    const [pembayaran] = await db
-      .select()
-      .from(pembayaranTable)
-      .where(and(eq(pembayaranTable.id, data.verificationId), eq(pembayaranTable.status, "menunggu_verifikasi")))
-      .limit(1);
-    if (!pembayaran) {
-      return { ok: false, message: "Bukti transfer tidak ditemukan / sudah diproses.", voided: false, attempt: 0 };
-    }
-    const [inv] = await db
-      .select()
-      .from(invoiceTable)
-      .where(eq(invoiceTable.id, pembayaran.invoiceId))
-      .limit(1);
-    if (!inv) return { ok: false, message: "Invoice tidak ditemukan.", voided: false, attempt: 0 };
-
-    const priorRejects = (
-      await db
-        .select({ id: pembayaranTable.id })
+  .handler(
+    async ({
+      data,
+    }): Promise<{ ok: boolean; message: string; voided: boolean; attempt: number }> => {
+      const admin = await requireAdmin();
+      const db = await getDb();
+      const [pembayaran] = await db
+        .select()
         .from(pembayaranTable)
-        .where(and(eq(pembayaranTable.invoiceId, inv.id), eq(pembayaranTable.status, "ditolak")))
-    ).length;
-    const attempt = priorRejects + 1;
-    const voided = attempt >= 2;
-    const reason = data.reason.trim();
-    if (!reason) {
-      return { ok: false, message: "Alasan penolakan wajib diisi.", voided: false, attempt };
-    }
-    const now = Date.now();
+        .where(
+          and(
+            eq(pembayaranTable.id, data.verificationId),
+            eq(pembayaranTable.status, "menunggu_verifikasi"),
+          ),
+        )
+        .limit(1);
+      if (!pembayaran) {
+        return {
+          ok: false,
+          message: "Bukti transfer tidak ditemukan / sudah diproses.",
+          voided: false,
+          attempt: 0,
+        };
+      }
+      const [inv] = await db
+        .select()
+        .from(invoiceTable)
+        .where(eq(invoiceTable.id, pembayaran.invoiceId))
+        .limit(1);
+      if (!inv)
+        return { ok: false, message: "Invoice tidak ditemukan.", voided: false, attempt: 0 };
 
-    await db
-      .update(pembayaranTable)
-      .set({ status: "ditolak", catatanAdmin: reason, verifiedBy: admin.id, verifiedAt: now, updatedAt: now })
-      .where(eq(pembayaranTable.id, pembayaran.id));
+      const priorRejects = (
+        await db
+          .select({ id: pembayaranTable.id })
+          .from(pembayaranTable)
+          .where(and(eq(pembayaranTable.invoiceId, inv.id), eq(pembayaranTable.status, "ditolak")))
+      ).length;
+      const attempt = priorRejects + 1;
+      const voided = attempt >= 2;
+      const reason = data.reason.trim();
+      if (!reason) {
+        return { ok: false, message: "Alasan penolakan wajib diisi.", voided: false, attempt };
+      }
+      const now = Date.now();
 
-    if (inv.tipe === "order") {
-      const [pesananRow] = inv.pesananId
-        ? await db.select().from(pesananTable).where(eq(pesananTable.id, inv.pesananId)).limit(1)
-        : [];
-      if (pesananRow) {
+      await db
+        .update(pembayaranTable)
+        .set({
+          status: "ditolak",
+          catatanAdmin: reason,
+          verifiedBy: admin.id,
+          verifiedAt: now,
+          updatedAt: now,
+        })
+        .where(eq(pembayaranTable.id, pembayaran.id));
+
+      if (inv.tipe === "order") {
+        const [pesananRow] = inv.pesananId
+          ? await db.select().from(pesananTable).where(eq(pesananTable.id, inv.pesananId)).limit(1)
+          : [];
+        if (pesananRow) {
+          await db
+            .update(invoiceTable)
+            .set({
+              status: voided ? "void" : "menunggu_pembayaran",
+              ...(voided ? {} : { kadaluarsaAt: now + 24 * HOUR_MS }),
+              updatedAt: now,
+            })
+            .where(eq(invoiceTable.id, inv.id));
+          await db
+            .update(pesananTable)
+            .set({
+              status: voided ? "dibatalkan" : "menunggu_pembayaran",
+              updatedAt: now,
+            })
+            .where(eq(pesananTable.id, pesananRow.id));
+          await notifyUser(db, pesananRow.userId, {
+            judul: voided
+              ? `Order ${pesananRow.kode} dibatalkan (bukti ditolak 2×)`
+              : `Bukti transfer order ${pesananRow.kode} ditolak (${attempt}/2)`,
+            isi: voided
+              ? `Alasan: ${reason}. Silakan buat pesanan baru.`
+              : `Alasan: ${reason}. Upload ulang bukti dalam 24 jam.`,
+            link: `/pesanan/${pesananRow.kode}`,
+          });
+        }
+      } else {
+        // Jasa & scope: kembali menunggu pembayaran (+24 jam) atau void.
         await db
           .update(invoiceTable)
           .set({
@@ -331,72 +426,50 @@ export const rejectPayment = createServerFn({ method: "POST" })
             updatedAt: now,
           })
           .where(eq(invoiceTable.id, inv.id));
-        await db
-          .update(pesananTable)
-          .set({
-            status: voided ? "dibatalkan" : "menunggu_pembayaran",
-            updatedAt: now,
-          })
-          .where(eq(pesananTable.id, pesananRow.id));
-        await notifyUser(db, pesananRow.userId, {
-          judul: voided
-            ? `Order ${pesananRow.kode} dibatalkan (bukti ditolak 2×)`
-            : `Bukti transfer order ${pesananRow.kode} ditolak (${attempt}/2)`,
-          isi: voided
-            ? `Alasan: ${reason}. Silakan buat pesanan baru.`
-            : `Alasan: ${reason}. Upload ulang bukti dalam 24 jam.`,
-          link: `/pesanan/${pesananRow.kode}`,
-        });
-      }
-    } else {
-      // Jasa & scope: kembali menunggu pembayaran (+24 jam) atau void.
-      await db
-        .update(invoiceTable)
-        .set({
-          status: voided ? "void" : "menunggu_pembayaran",
-          ...(voided ? {} : { kadaluarsaAt: now + 24 * HOUR_MS }),
-          updatedAt: now,
-        })
-        .where(eq(invoiceTable.id, inv.id));
-      if (inv.proyekId && inv.tipe === "jasa_penerbitan") {
-        const [proyek] = await db.select().from(proyekBuku).where(eq(proyekBuku.id, inv.proyekId)).limit(1);
-        if (proyek) {
-          await db
-            .update(proyekBuku)
-            .set({
-              status: voided ? "dibatalkan" : "draft",
-              estimasi: voided
-                ? "Bukti ditolak 2× — invoice void. Silakan buat pengajuan baru."
-                : `Bukti ditolak (${attempt}/2): "${reason}" — batas waktu diperpanjang +24 jam untuk upload ulang.`,
-              updatedAt: now,
-            })
-            .where(eq(proyekBuku.id, proyek.id));
+        if (inv.proyekId && inv.tipe === "jasa_penerbitan") {
+          const [proyek] = await db
+            .select()
+            .from(proyekBuku)
+            .where(eq(proyekBuku.id, inv.proyekId))
+            .limit(1);
+          if (proyek) {
+            await db
+              .update(proyekBuku)
+              .set({
+                status: voided ? "dibatalkan" : "draft",
+                estimasi: voided
+                  ? "Bukti ditolak 2× — invoice void. Silakan buat pengajuan baru."
+                  : `Bukti ditolak (${attempt}/2): "${reason}" — batas waktu diperpanjang +24 jam untuk upload ulang.`,
+                updatedAt: now,
+              })
+              .where(eq(proyekBuku.id, proyek.id));
+          }
+        }
+        if (inv.userId) {
+          await notifyUser(db, inv.userId, {
+            judul: voided
+              ? `Invoice ${inv.kode} void (bukti ditolak 2×)`
+              : `Bukti transfer ${inv.kode} ditolak (${attempt}/2)`,
+            isi: voided ? `Alasan: ${reason}.` : `Alasan: ${reason}. Upload ulang dalam 24 jam.`,
+            link: inv.tipe === "jasa_penerbitan" && inv.proyekId ? "/penulis" : "/penulis",
+          });
         }
       }
-      if (inv.userId) {
-        await notifyUser(db, inv.userId, {
-          judul: voided
-            ? `Invoice ${inv.kode} void (bukti ditolak 2×)`
-            : `Bukti transfer ${inv.kode} ditolak (${attempt}/2)`,
-          isi: voided ? `Alasan: ${reason}.` : `Alasan: ${reason}. Upload ulang dalam 24 jam.`,
-          link: inv.tipe === "jasa_penerbitan" && inv.proyekId ? "/penulis" : "/penulis",
-        });
-      }
-    }
 
-    await audit(db, {
-      userId: admin.id,
-      aksi: "tolak_pembayaran",
-      entitas: "invoice",
-      entitasId: inv.kode,
-      payload: { attempt, voided, alasan: reason },
-    });
-    return {
-      ok: true,
-      voided,
-      attempt,
-      message: voided
-        ? `Penolakan ke-${attempt} — invoice void.`
-        : `Penolakan ke-${attempt} — batas waktu +24 jam untuk upload ulang.`,
-    };
-  });
+      await audit(db, {
+        userId: admin.id,
+        aksi: "tolak_pembayaran",
+        entitas: "invoice",
+        entitasId: inv.kode,
+        payload: { attempt, voided, alasan: reason },
+      });
+      return {
+        ok: true,
+        voided,
+        attempt,
+        message: voided
+          ? `Penolakan ke-${attempt} — invoice void.`
+          : `Penolakan ke-${attempt} — batas waktu +24 jam untuk upload ulang.`,
+      };
+    },
+  );

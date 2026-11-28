@@ -15,8 +15,7 @@ export type Bindings = {
 };
 
 let devProxyPromise:
-  | Promise<{ env: Record<string, unknown>; dispose: () => Promise<void> }>
-  | undefined;
+  Promise<{ env: Record<string, unknown>; dispose: () => Promise<void> }> | undefined;
 
 async function getDevProxy() {
   devProxyPromise ??= (async () => {

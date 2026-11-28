@@ -2,18 +2,14 @@
 // opaque token di D1 (hanya hash SHA-256 yang disimpan) + cookie HttpOnly.
 // CSRF sudah ditangani createCsrfMiddleware di src/start.ts untuk semua server fn.
 
-import {
-  deleteCookie,
-  getCookie,
-  getRequestUrl,
-  setCookie,
-} from "@tanstack/react-start/server";
+import { deleteCookie, getCookie, getRequestUrl, setCookie } from "@tanstack/react-start/server";
 import { and, eq, gt } from "drizzle-orm";
 import { getDb, type Db } from "./db";
 import { sessions, users } from "./schema";
 
 export const SESSION_COOKIE = "rn_session";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export const SESSION_TTL_SECONDS = Math.floor(SESSION_TTL_MS / 1000);
 const PBKDF2_ITERATIONS = 100_000;
 
 export type SessionUser = {
@@ -28,11 +24,9 @@ export type SessionUser = {
 
 // ---------- password hashing ----------
 
-const toB64 = (bytes: Uint8Array) =>
-  btoa(String.fromCharCode(...bytes));
+const toB64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 
-const fromB64 = (value: string) =>
-  Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
+const fromB64 = (value: string) => Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
 
 async function deriveBits(
   password: string,
@@ -75,7 +69,7 @@ export async function verifyPassword(password: string, stored: string): Promise<
 
 // ---------- session helpers ----------
 
-const sha256Hex = async (value: string) => {
+export const sha256Hex = async (value: string) => {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest))
     .map((b) => b.toString(16).padStart(2, "0"))
@@ -91,6 +85,11 @@ export async function createSession(db: Db, userId: string): Promise<string> {
     expiresAt: Date.now() + SESSION_TTL_MS,
   });
   return token;
+}
+
+export async function deleteSessionByToken(db: Db, token: string): Promise<void> {
+  if (!token) return;
+  await db.delete(sessions).where(eq(sessions.tokenHash, await sha256Hex(token)));
 }
 
 export function setSessionCookie(token: string) {
@@ -142,4 +141,3 @@ export async function requireAdmin(): Promise<SessionUser> {
   if (!user.isAdmin) throw new Error("Akses khusus admin.");
   return user;
 }
-

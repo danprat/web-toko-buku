@@ -4,7 +4,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
-import { calculateRoyaltyAmount, generateTrackingUrl } from "@/lib/domain/state-machine";
+import {
+  calculateRoyaltyAmount,
+  generateTrackingUrl,
+  resolveServerShippingCost,
+} from "@/lib/domain/state-machine";
 import type { AdminOrder } from "@/lib/admin-data";
 import { getDb, getR2 } from "../../server/db";
 import { getCurrentUser, requireAdmin, requireUser } from "../../server/auth";
@@ -40,7 +44,13 @@ import {
   users as usersTable,
 } from "../../server/schema";
 import { getSettings } from "../../server/settings";
-import { kodeEksemplar, kodeLisensi, kodePesanan, kodeRefund, kodePengirimanUlang } from "../../server/codes";
+import {
+  kodeEksemplar,
+  kodeLisensi,
+  kodePesanan,
+  kodeRefund,
+  kodePengirimanUlang,
+} from "../../server/codes";
 
 const PROOF_MAX_BYTES = 5 * 1024 * 1024;
 const PROOF_TYPES = ["image/jpeg", "image/png", "application/pdf"];
@@ -75,7 +85,7 @@ const createOrderSchema = z.object({
   recipientName: z.string().optional(),
   recipientPhone: z.string().optional(),
   courier: z.string().optional(),
-  shippingCost: z.number(),
+  shippingCost: z.number().optional(),
 });
 
 export const createOrder = createServerFn({ method: "POST" })
@@ -84,7 +94,7 @@ export const createOrder = createServerFn({ method: "POST" })
     const user = await requireUser();
     const db = await getDb();
 
-    // Validasi setiap item terhadap DB (harga selalu dari server).
+    // Validasi setiap item terhadap DB (harga dan ongkir selalu dari server).
     type ValidatedItem = {
       formatBukuId: string;
       slug: string;
@@ -96,12 +106,9 @@ export const createOrder = createServerFn({ method: "POST" })
       beratGram: number;
     };
     const validated: ValidatedItem[] = [];
+    const seenDigital = new Set<string>();
     for (const item of data.items) {
-      const [buku] = await db
-        .select()
-        .from(bukuToko)
-        .where(eq(bukuToko.slug, item.slug))
-        .limit(1);
+      const [buku] = await db.select().from(bukuToko).where(eq(bukuToko.slug, item.slug)).limit(1);
       if (!buku || buku.status !== "terbit") {
         return { ok: false, message: `Buku ${item.slug} belum tersedia untuk dibeli.` };
       }
@@ -119,11 +126,25 @@ export const createOrder = createServerFn({ method: "POST" })
         return { ok: false, message: `Format ${item.format} tidak tersedia.` };
       }
       if (fmt.format !== "Cetak") {
-        // Lisensi digital 1× per akun per format buku:
+        const digitalKey = `${buku.slug}:${fmt.format}`;
+        if (seenDigital.has(digitalKey)) {
+          return {
+            ok: false,
+            message: `Format digital ${buku.judul} (${fmt.format}) hanya boleh 1× per pesanan.`,
+          };
+        }
+        seenDigital.add(digitalKey);
+        // Lisensi digital 1× per akun per format buku (kecuali lisensi lama sudah direfund/nonaktif):
         const existing = await db
           .select({ id: lisensiDigital.id })
           .from(lisensiDigital)
-          .where(and(eq(lisensiDigital.userId, user.id), eq(lisensiDigital.formatBukuId, fmt.id)))
+          .where(
+            and(
+              eq(lisensiDigital.userId, user.id),
+              eq(lisensiDigital.formatBukuId, fmt.id),
+              eq(lisensiDigital.aktif, true),
+            ),
+          )
           .limit(1);
         if (existing.length > 0) {
           return {
@@ -138,7 +159,7 @@ export const createOrder = createServerFn({ method: "POST" })
         judul: buku.judul,
         format: fmt.format,
         jenis: fmt.format === "Cetak" ? "fisik" : "digital",
-        qty: item.qty,
+        qty: fmt.format === "Cetak" ? item.qty : 1,
         harga:
           fmt.hargaDiskon && fmt.hargaDiskon > 0 && fmt.hargaDiskon < fmt.harga
             ? fmt.hargaDiskon
@@ -149,12 +170,36 @@ export const createOrder = createServerFn({ method: "POST" })
 
     const subtotal = validated.reduce((s, i) => s + i.harga * i.qty, 0);
     const hasPhysical = validated.some((i) => i.jenis === "fisik");
-    const shipping = hasPhysical ? Math.max(0, Math.round(data.shippingCost)) : 0;
-    const beratTotal = validated.reduce((s, i) => (i.jenis === "fisik" ? s + i.beratGram * i.qty : s), 0);
+    const beratTotal = validated.reduce(
+      (s, i) => (i.jenis === "fisik" ? s + i.beratGram * i.qty : s),
+      0,
+    );
+    const settings = await getSettings(db);
+
+    let shipping = 0;
+    if (hasPhysical) {
+      if (
+        !data.address ||
+        data.address.full.trim().length < 5 ||
+        !data.address.kecamatan.trim() ||
+        !data.address.kota.trim()
+      ) {
+        return { ok: false, message: "Lengkapi alamat pengiriman untuk pesanan buku cetak." };
+      }
+      const shippingCheck = resolveServerShippingCost(
+        data.address.kota,
+        data.courier,
+        beratTotal,
+        settings.couriers,
+      );
+      if (!shippingCheck.ok) {
+        return { ok: false, message: shippingCheck.message };
+      }
+      shipping = shippingCheck.price;
+    }
 
     const orderKode = await kodePesanan(db);
     const now = Date.now();
-    const settings = await getSettings(db);
 
     const [pesanan] = await db
       .insert(pesananTable)
@@ -232,25 +277,49 @@ export const extendOrderDeadline = createServerFn({ method: "POST" })
     const user = await requireUser();
     const db = await getDb();
     const order = await getOrderByKode(db, data.orderCode);
-    if (!order || order.userId !== user.id) return { ok: false, message: "Pesanan tidak ditemukan." };
+    if (!order || order.userId !== user.id)
+      return { ok: false, message: "Pesanan tidak ditemukan." };
+    if (order.status !== "menunggu_pembayaran") {
+      return { ok: false, message: "Hanya pesanan menunggu pembayaran yang dapat diperpanjang." };
+    }
     const invoice = await getInvoiceByPesanan(db, order.id);
     if (!invoice) return { ok: false, message: "Invoice tidak ditemukan." };
+    if (invoice.status !== "menunggu_pembayaran") {
+      return { ok: false, message: "Invoice tidak sedang menunggu pembayaran." };
+    }
     if (invoice.extendedCount >= 1) {
-      return { ok: false, message: "Batas perpanjangan maksimal 1× sudah digunakan. Silakan buat ulang pesanan." };
+      return {
+        ok: false,
+        message: "Batas perpanjangan maksimal 1× sudah digunakan. Silakan buat ulang pesanan.",
+      };
     }
     const rejects = await countDitolak(db, invoice.id);
     if (rejects > 0) {
-      return { ok: false, message: "Pesanan dengan riwayat penolakan bukti tidak dapat diperpanjang manual." };
+      return {
+        ok: false,
+        message: "Pesanan dengan riwayat penolakan bukti tidak dapat diperpanjang manual.",
+      };
     }
     const settings = await getSettings(db);
-    await db
+    const now = Date.now();
+    const updated = await db
       .update(invoiceTable)
       .set({
-        kadaluarsaAt: Date.now() + settings.orderExpiryHours * HOUR_MS,
-        extendedCount: invoice.extendedCount + 1,
-        updatedAt: Date.now(),
+        kadaluarsaAt: now + settings.orderExpiryHours * HOUR_MS,
+        extendedCount: 1,
+        updatedAt: now,
       })
-      .where(eq(invoiceTable.id, invoice.id));
+      .where(
+        and(
+          eq(invoiceTable.id, invoice.id),
+          eq(invoiceTable.status, "menunggu_pembayaran"),
+          eq(invoiceTable.extendedCount, 0),
+        ),
+      )
+      .returning({ id: invoiceTable.id });
+    if (updated.length === 0) {
+      return { ok: false, message: "Batas waktu tidak dapat diperpanjang." };
+    }
     return {
       ok: true,
       message: `Batas waktu diperpanjang ${settings.orderExpiryHours} jam (1/1 kesempatan).`,
@@ -263,7 +332,8 @@ export const cancelOrder = createServerFn({ method: "POST" })
     const user = await requireUser();
     const db = await getDb();
     const order = await getOrderByKode(db, data.orderCode);
-    if (!order || order.userId !== user.id) return { ok: false, message: "Pesanan tidak ditemukan." };
+    if (!order || order.userId !== user.id)
+      return { ok: false, message: "Pesanan tidak ditemukan." };
     if (
       !["menunggu_pembayaran", "menunggu_verifikasi"].includes(order.status) &&
       order.status !== "dibayar"
@@ -291,7 +361,8 @@ export const confirmOrderReceived = createServerFn({ method: "POST" })
     const user = await requireUser();
     const db = await getDb();
     const order = await getOrderByKode(db, data.orderCode);
-    if (!order || order.userId !== user.id) return { ok: false, message: "Pesanan tidak ditemukan." };
+    if (!order || order.userId !== user.id)
+      return { ok: false, message: "Pesanan tidak ditemukan." };
     const claimed = await claimOrderStatus(db, order.kode, "dikirim", "selesai");
     if (!claimed) return { ok: false, message: "Pesanan belum dalam status dikirim." };
     return { ok: true, message: "Terima kasih — pesanan ditandai selesai." };
@@ -322,12 +393,23 @@ export const submitOrderPaymentProof = createServerFn({ method: "POST" })
     }
 
     const order = await getOrderByKode(db, orderCode);
-    if (!order || order.userId !== user.id) return { ok: false, message: "Pesanan tidak ditemukan." };
+    if (!order || order.userId !== user.id)
+      return { ok: false, message: "Pesanan tidak ditemukan." };
     if (order.status !== "menunggu_pembayaran" && order.status !== "menunggu_verifikasi") {
       return { ok: false, message: "Pesanan tidak sedang menunggu pembayaran." };
     }
     const invoice = await getInvoiceByPesanan(db, order.id);
     if (!invoice) return { ok: false, message: "Invoice tidak ditemukan." };
+    if (invoice.status === "void" || invoice.status === "lunas") {
+      return { ok: false, message: "Invoice sudah tidak aktif." };
+    }
+    if (order.status === "menunggu_pembayaran" && invoice.kadaluarsaAt <= Date.now()) {
+      return {
+        ok: false,
+        message:
+          "Batas waktu pembayaran telah habis. Perpanjang batas waktu (jika tersedia) atau buat pesanan baru.",
+      };
+    }
 
     const rekening = await resolveRekeningByLabel(db, targetAccount);
     if (!rekening) return { ok: false, message: "Rekening tujuan tidak tersedia." };
@@ -338,7 +420,12 @@ export const submitOrderPaymentProof = createServerFn({ method: "POST" })
     // Bukti lama yang masih menunggu verifikasi digantikan (bukan dihitung penolakan).
     await db
       .delete(pembayaranTable)
-      .where(and(eq(pembayaranTable.invoiceId, invoice.id), eq(pembayaranTable.status, "menunggu_verifikasi")));
+      .where(
+        and(
+          eq(pembayaranTable.invoiceId, invoice.id),
+          eq(pembayaranTable.status, "menunggu_verifikasi"),
+        ),
+      );
 
     await db.insert(pembayaranTable).values({
       invoiceId: invoice.id,
@@ -373,20 +460,26 @@ export const submitOrderPaymentProof = createServerFn({ method: "POST" })
       entitasId: order.kode,
       payload: { nominal, bank: senderBank },
     });
-    return { ok: true, message: "Bukti transfer terkirim — menunggu verifikasi admin (maks. 24 jam)." };
+    return {
+      ok: true,
+      message: "Bukti transfer terkirim — menunggu verifikasi admin (maks. 24 jam).",
+    };
   });
 
 // ---------- komplain & kuota ----------
 
 export const submitOrderComplaint = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
-    z.object({ orderCode: z.string(), itemIds: z.array(z.string()), reason: z.string() }).parse(input),
+    z
+      .object({ orderCode: z.string(), itemIds: z.array(z.string()), reason: z.string() })
+      .parse(input),
   )
   .handler(async ({ data }): Promise<{ ok: boolean; message: string }> => {
     const user = await requireUser();
     const db = await getDb();
     const order = await getOrderByKode(db, data.orderCode);
-    if (!order || order.userId !== user.id) return { ok: false, message: "Pesanan tidak ditemukan." };
+    if (!order || order.userId !== user.id)
+      return { ok: false, message: "Pesanan tidak ditemukan." };
     await db.insert(komplain).values({
       pesananId: order.id,
       userId: user.id,
@@ -414,16 +507,23 @@ export const requestQuotaReset = createServerFn({ method: "POST" })
       .where(and(eq(lisensiDigital.kode, data.licenseId), eq(lisensiDigital.userId, user.id)))
       .limit(1);
     if (!lisensi) return { ok: false, message: "Lisensi tidak ditemukan." };
-    if (lisensi.resetRequested) return { ok: true, message: "Permintaan reset sudah dikirim sebelumnya." };
+    if (lisensi.resetRequested)
+      return { ok: true, message: "Permintaan reset sudah dikirim sebelumnya." };
     await db
       .update(lisensiDigital)
       .set({ resetRequested: true, updatedAt: Date.now() })
       .where(eq(lisensiDigital.id, lisensi.id));
+    const [orderRow] = await db
+      .select({ kode: pesananTable.kode })
+      .from(pesananItemTable)
+      .innerJoin(pesananTable, eq(pesananTable.id, pesananItemTable.pesananId))
+      .where(eq(pesananItemTable.id, lisensi.pesananItemId))
+      .limit(1);
     await notifyAdmins(db, {
       tipe: "kuota",
       judul: "Permintaan reset kuota unduhan",
-      isi: `${user.nama} meminta reset kuota lisensi ${lisensi.kode}.`,
-      link: "/admin/keuangan",
+      isi: `${user.nama} meminta reset kuota lisensi ${lisensi.kode}${orderRow ? ` (${orderRow.kode})` : ""}.`,
+      link: orderRow ? `/admin/pesanan/${orderRow.kode}` : "/admin/pesanan",
     });
     return { ok: true, message: "Permintaan reset kuota terkirim ke admin." };
   });
@@ -432,36 +532,40 @@ export const requestQuotaReset = createServerFn({ method: "POST" })
 // tidak lagi mengirim byte lewat RPC base64 (file besar tidak menggelembungkan memori).
 export const requestLicenseDownload = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ licenseId: z.string() }).parse(input))
-  .handler(async ({ data }): Promise<{
-    ok: boolean;
-    message?: string;
-    url?: string;
-    fileName?: string;
-    quotaLeft?: number;
-  }> => {
-    const user = await requireUser();
-    const db = await getDb();
-    const [lisensi] = await db
-      .select({
-        kode: lisensiDigital.kode,
-        token: lisensiDigital.token,
-        aktif: lisensiDigital.aktif,
-        downloadCount: lisensiDigital.downloadCount,
-        maxDownload: lisensiDigital.maxDownload,
-      })
-      .from(lisensiDigital)
-      .where(and(eq(lisensiDigital.kode, data.licenseId), eq(lisensiDigital.userId, user.id)))
-      .limit(1);
+  .handler(
+    async ({
+      data,
+    }): Promise<{
+      ok: boolean;
+      message?: string;
+      url?: string;
+      fileName?: string;
+      quotaLeft?: number;
+    }> => {
+      const user = await requireUser();
+      const db = await getDb();
+      const [lisensi] = await db
+        .select({
+          kode: lisensiDigital.kode,
+          token: lisensiDigital.token,
+          aktif: lisensiDigital.aktif,
+          downloadCount: lisensiDigital.downloadCount,
+          maxDownload: lisensiDigital.maxDownload,
+        })
+        .from(lisensiDigital)
+        .where(and(eq(lisensiDigital.kode, data.licenseId), eq(lisensiDigital.userId, user.id)))
+        .limit(1);
 
-    if (!lisensi) return { ok: false, message: "Lisensi tidak ditemukan." };
-    if (!lisensi.aktif) return { ok: false, message: "Lisensi nonaktif (direfund)." };
-    const quotaLeft = Math.max(0, lisensi.maxDownload - lisensi.downloadCount);
-    if (quotaLeft <= 0) {
-      return { ok: false, message: "Kuota unduhan habis — minta reset ke admin." };
-    }
+      if (!lisensi) return { ok: false, message: "Lisensi tidak ditemukan." };
+      if (!lisensi.aktif) return { ok: false, message: "Lisensi nonaktif (direfund)." };
+      const quotaLeft = Math.max(0, lisensi.maxDownload - lisensi.downloadCount);
+      if (quotaLeft <= 0) {
+        return { ok: false, message: "Kuota unduhan habis — minta reset ke admin." };
+      }
 
-    return { ok: true, url: `/unduh/${lisensi.token}`, quotaLeft };
-  });
+      return { ok: true, url: `/unduh/${lisensi.token}`, quotaLeft };
+    },
+  );
 
 // ---------- admin: POD & pengiriman ----------
 
@@ -507,7 +611,9 @@ export const advanceOrderStatus = createServerFn({ method: "POST" })
   });
 
 export const createOrderShipment = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ orderCode: z.string(), courier: z.string() }).parse(input))
+  .validator((input: unknown) =>
+    z.object({ orderCode: z.string(), courier: z.string() }).parse(input),
+  )
   .handler(async ({ data }): Promise<{ ok: boolean; message?: string; resi?: string }> => {
     await requireAdmin();
     const db = await getDb();
@@ -517,7 +623,13 @@ export const createOrderShipment = createServerFn({ method: "POST" })
     if (!claimed) return { ok: false, message: "Pesanan belum dikemas." };
 
     const lower = data.courier.toLowerCase();
-    const prefix = lower.includes("jne") ? "JNE" : lower.includes("j&t") ? "JT" : lower.includes("sicepat") ? "SCP" : "ANT";
+    const prefix = lower.includes("jne")
+      ? "JNE"
+      : lower.includes("j&t")
+        ? "JT"
+        : lower.includes("sicepat")
+          ? "SCP"
+          : "ANT";
     const resi = `${prefix}${String(Date.now()).slice(-8)}`;
     const trackingUrl = generateTrackingUrl(data.courier, resi);
     await db
@@ -525,7 +637,9 @@ export const createOrderShipment = createServerFn({ method: "POST" })
       .set({ kurir: data.courier, resi, trackingUrl, updatedAt: Date.now() })
       .where(eq(pesananTable.id, order.id));
 
-    const buyer = (await db.select().from(usersTable).where(eq(usersTable.id, order.userId)).limit(1))[0];
+    const buyer = (
+      await db.select().from(usersTable).where(eq(usersTable.id, order.userId)).limit(1)
+    )[0];
     if (buyer) {
       await notifyUser(db, buyer.id, {
         judul: `Order ${order.kode} dikirim`,
@@ -533,7 +647,12 @@ export const createOrderShipment = createServerFn({ method: "POST" })
         link: `/pesanan/${order.kode}`,
       });
     }
-    await audit(db, { aksi: "kirim_pesanan", entitas: "pesanan", entitasId: order.kode, payload: { kurir: data.courier, resi } });
+    await audit(db, {
+      aksi: "kirim_pesanan",
+      entitas: "pesanan",
+      entitasId: order.kode,
+      payload: { kurir: data.courier, resi },
+    });
     return { ok: true, resi };
   });
 
@@ -550,7 +669,9 @@ export const markOrderCompleted = createServerFn({ method: "POST" })
   });
 
 export const createReplacementShipment = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ orderCode: z.string(), reason: z.string() }).parse(input))
+  .validator((input: unknown) =>
+    z.object({ orderCode: z.string(), reason: z.string() }).parse(input),
+  )
   .handler(async ({ data }): Promise<{ ok: boolean; message: string }> => {
     await requireAdmin();
     const db = await getDb();
@@ -575,9 +696,16 @@ export const createReplacementShipment = createServerFn({ method: "POST" })
       await db
         .update(komplain)
         .set({ status: "ditangani", resolusi: "kirim_ulang", updatedAt: Date.now() })
-        .where(inArray(komplain.id, open.map((k) => k.id)));
+        .where(
+          inArray(
+            komplain.id,
+            open.map((k) => k.id),
+          ),
+        );
     }
-    const buyer = (await db.select().from(usersTable).where(eq(usersTable.id, order.userId)).limit(1))[0];
+    const buyer = (
+      await db.select().from(usersTable).where(eq(usersTable.id, order.userId)).limit(1)
+    )[0];
     if (buyer) {
       await notifyUser(db, buyer.id, {
         judul: `Kirim ulang POD ${kode} diproses`,
@@ -588,14 +716,103 @@ export const createReplacementShipment = createServerFn({ method: "POST" })
     return { ok: true, message: `Kirim ulang ${kode} dibuat.` };
   });
 
+export const updateReplacementShipment = createServerFn({ method: "POST" })
+  .validator((input: unknown) =>
+    z
+      .object({
+        replacementCode: z.string(),
+        action: z.enum(["dikemas", "dikirim", "selesai"]),
+        courier: z.string().optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data }): Promise<{ ok: boolean; message: string; resi?: string }> => {
+    const admin = await requireAdmin();
+    const db = await getDb();
+    const [rep] = await db
+      .select()
+      .from(pengirimanUlang)
+      .where(eq(pengirimanUlang.kode, data.replacementCode.toUpperCase()))
+      .limit(1);
+    if (!rep) return { ok: false, message: "Data pengiriman ulang tidak ditemukan." };
+
+    const now = Date.now();
+    if (data.action === "dikemas") {
+      const updated = await db
+        .update(pengirimanUlang)
+        .set({ status: "dikemas", updatedAt: now })
+        .where(and(eq(pengirimanUlang.id, rep.id), eq(pengirimanUlang.status, "diproses_cetak")))
+        .returning({ id: pengirimanUlang.id });
+      if (updated.length === 0) {
+        return { ok: false, message: "Pengiriman ulang tidak sedang diproses cetak." };
+      }
+      return { ok: true, message: `${rep.kode} ditandai dikemas — siap buat resi kirim ulang.` };
+    }
+
+    if (data.action === "dikirim") {
+      const courier = data.courier?.trim() ?? "";
+      if (!courier) return { ok: false, message: "Pilih layanan kurir terlebih dahulu." };
+      const lower = courier.toLowerCase();
+      const prefix = lower.includes("jne")
+        ? "JNE"
+        : lower.includes("j&t")
+          ? "JT"
+          : lower.includes("sicepat")
+            ? "SCP"
+            : "ANT";
+      const resi = `${prefix}${String(now).slice(-8)}`;
+      const trackingUrl = generateTrackingUrl(courier, resi);
+      const updated = await db
+        .update(pengirimanUlang)
+        .set({ status: "dikirim", kurir: courier, resi, trackingUrl, updatedAt: now })
+        .where(and(eq(pengirimanUlang.id, rep.id), eq(pengirimanUlang.status, "dikemas")))
+        .returning({ id: pengirimanUlang.id });
+      if (updated.length === 0) {
+        return { ok: false, message: "Pengiriman ulang belum berstatus dikemas." };
+      }
+      const [order] = await db
+        .select()
+        .from(pesananTable)
+        .where(eq(pesananTable.id, rep.pesananId))
+        .limit(1);
+      if (order) {
+        await notifyUser(db, order.userId, {
+          judul: `Kirim ulang ${rep.kode} dikirim`,
+          isi: `Pengiriman ulang via ${courier} — resi ${resi}.`,
+          link: `/pesanan/${order.kode}`,
+        });
+      }
+      await audit(db, {
+        userId: admin.id,
+        aksi: "kirim_ulang_pesanan",
+        entitas: "pengiriman_ulang",
+        entitasId: rep.kode,
+        payload: { kurir: courier, resi },
+      });
+      return { ok: true, message: `Resi kirim ulang ${resi} tersimpan.`, resi };
+    }
+
+    const updated = await db
+      .update(pengirimanUlang)
+      .set({ status: "selesai", updatedAt: now })
+      .where(and(eq(pengirimanUlang.id, rep.id), eq(pengirimanUlang.status, "dikirim")))
+      .returning({ id: pengirimanUlang.id });
+    if (updated.length === 0) {
+      return { ok: false, message: "Pengiriman ulang belum berstatus dikirim." };
+    }
+    return { ok: true, message: `Pengiriman ulang ${rep.kode} ditandai selesai.` };
+  });
+
 export const createOrderRefund = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
-    z.object({
-      orderCode: z.string(),
-      reason: z.string(),
-      amount: z.number(),
-      itemIds: z.array(z.string()),
-    }).parse(input),
+    z
+      .object({
+        orderCode: z.string(),
+        reason: z.string(),
+        amount: z.number(),
+        itemIds: z.array(z.string()),
+      })
+      .parse(input),
   )
   .handler(async ({ data }): Promise<{ ok: boolean; message: string }> => {
     const admin = await requireAdmin();
@@ -605,15 +822,25 @@ export const createOrderRefund = createServerFn({ method: "POST" })
     if (order.jenis === "eksemplar_penulis") {
       return { ok: false, message: "Pesanan eksemplar penulis tidak dapat direfund." };
     }
-    if (!["dibayar", "diproses_cetak", "dikemas", "dikirim", "selesai", "direfund_sebagian"].includes(order.status)) {
+    if (
+      !["dibayar", "diproses_cetak", "dikemas", "dikirim", "selesai", "direfund_sebagian"].includes(
+        order.status,
+      )
+    ) {
       return { ok: false, message: "Pesanan pada status ini tidak dapat direfund." };
     }
     const refundAmount = Math.round(data.amount);
     if (!Number.isFinite(refundAmount) || refundAmount <= 0 || refundAmount > order.total) {
-      return { ok: false, message: `Nominal refund harus antara Rp1 dan Rp${order.total.toLocaleString("id-ID")}.` };
+      return {
+        ok: false,
+        message: `Nominal refund harus antara Rp1 dan Rp${order.total.toLocaleString("id-ID")}.`,
+      };
     }
 
-    const items = await db.select().from(pesananItemTable).where(eq(pesananItemTable.pesananId, order.id));
+    const items = await db
+      .select()
+      .from(pesananItemTable)
+      .where(eq(pesananItemTable.pesananId, order.id));
     const targetIds = new Set(data.itemIds.length > 0 ? data.itemIds : items.map((i) => i.id));
     const candidateIds = items.filter((i) => targetIds.has(i.id) && !i.refunded).map((i) => i.id);
     if (candidateIds.length === 0) return { ok: false, message: "Item sudah direfund sebelumnya." };
@@ -630,7 +857,8 @@ export const createOrderRefund = createServerFn({ method: "POST" })
         ),
       )
       .returning();
-    if (claimedTargets.length === 0) return { ok: false, message: "Item sudah direfund sebelumnya." };
+    if (claimedTargets.length === 0)
+      return { ok: false, message: "Item sudah direfund sebelumnya." };
 
     const bukuBySlug = new Map((await db.select().from(bukuToko)).map((b) => [b.slug, b]));
 
@@ -709,7 +937,12 @@ export const createOrderRefund = createServerFn({ method: "POST" })
       .from(pesananItemTable)
       .where(and(eq(pesananItemTable.pesananId, order.id), eq(pesananItemTable.refunded, false)));
     const allRefunded = remainingItems.length === 0;
-    await claimOrderStatus(db, order.kode, order.status, allRefunded ? "direfund" : "direfund_sebagian");
+    await claimOrderStatus(
+      db,
+      order.kode,
+      order.status,
+      allRefunded ? "direfund" : "direfund_sebagian",
+    );
 
     const open = await db
       .select()
@@ -719,7 +952,12 @@ export const createOrderRefund = createServerFn({ method: "POST" })
       await db
         .update(komplain)
         .set({ status: "ditangani", resolusi: "refund", updatedAt: now })
-        .where(inArray(komplain.id, open.map((k) => k.id)));
+        .where(
+          inArray(
+            komplain.id,
+            open.map((k) => k.id),
+          ),
+        );
     }
 
     await notifyUser(db, order.userId, {
@@ -765,5 +1003,3 @@ export const resetLicenseQuota = createServerFn({ method: "POST" })
     });
     return { ok: true, message: `Kuota lisensi ${lisensi.kode} direset.` };
   });
-
-

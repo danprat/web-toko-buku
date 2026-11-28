@@ -47,6 +47,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { projectStatusLabel, type CoverOption } from "@/lib/author-data";
 import { buildPublicBookUrl, checkPerpusnasReadiness } from "@/lib/domain/state-machine";
+import { downloadBerkas } from "@/lib/download-berkas";
 import { formatRupiah } from "@/lib/publishing-data";
 import { useAppStore } from "@/lib/store/app-store";
 
@@ -130,7 +131,11 @@ function AdminProjectDetailPage() {
   const inVerification = project.status === "menunggu_verifikasi";
   const checklist = project.kurasiChecklist ?? [];
   const allKurasiDone = checklist.length > 0 && checklist.every((item) => item.done);
-  const authorProfile = state.authorProfiles.find((a) => a.name === project.writer.name);
+  const authorProfile = state.authorProfiles.find((a) =>
+    a.userId && project.writer.userId
+      ? a.userId === project.writer.userId
+      : a.name === project.writer.name,
+  );
   const isbnRecord = state.isbnRecords.find((r) => r.projectCode === project.code);
   const linkedBook = state.books.find(
     (b) =>
@@ -193,6 +198,7 @@ function AdminProjectDetailPage() {
 
     const result = await uploadStageResult(project.id, {
       file: resultFile,
+      coverBFile: coverBFile ?? undefined,
       adminNote: adminNote.trim(),
       coverOptions,
     });
@@ -298,9 +304,10 @@ function AdminProjectDetailPage() {
                     <Checkbox
                       id={`kurasi-${index}`}
                       checked={item.done}
-                      onCheckedChange={(checked) =>
-                        toggleKurasiCheck(project.id, index, checked === true)
-                      }
+                      onCheckedChange={async (checked) => {
+                        const res = await toggleKurasiCheck(project.id, index, checked === true);
+                        if (!res.ok) toast.error(res.message);
+                      }}
                     />
                     <Label htmlFor={`kurasi-${index}`} className="text-sm font-normal leading-6">
                       {item.item}
@@ -313,8 +320,12 @@ function AdminProjectDetailPage() {
                 <Button
                   className="h-12 flex-1"
                   disabled={!allKurasiDone}
-                  onClick={() => {
-                    approveKurasi(project.id);
+                  onClick={async () => {
+                    const res = await approveKurasi(project.id);
+                    if (!res.ok) {
+                      toast.error(res.message);
+                      return;
+                    }
                     toast.success("Kurasi diterima", {
                       description:
                         "Proyek otomatis masuk tahap Editing dan penulis mendapat notifikasi.",
@@ -359,7 +370,7 @@ function AdminProjectDetailPage() {
                     variant="ghost"
                     className="size-9 shrink-0"
                     aria-label={`Unduh ${file.name}`}
-                    onClick={() => toast.success("Unduhan dimulai", { description: file.name })}
+                    onClick={() => void downloadBerkas(file.key, file.name)}
                   >
                     <Download className="size-4" aria-hidden="true" />
                   </Button>
@@ -696,9 +707,7 @@ function AdminProjectDetailPage() {
                         size="sm"
                         variant="outline"
                         className="mt-3 h-9"
-                        onClick={() =>
-                          toast.success("Unduhan dimulai", { description: entry.resultFile })
-                        }
+                        onClick={() => void downloadBerkas(entry.resultFileKey, entry.resultFile)}
                       >
                         <Download aria-hidden="true" /> {entry.resultFile}
                       </Button>
@@ -753,7 +762,7 @@ function AdminProjectDetailPage() {
                 >
                   <button
                     type="button"
-                    onClick={() => toast.success("Unduhan dimulai", { description: file.name })}
+                    onClick={() => void downloadBerkas(file.key, file.name)}
                     className="truncate text-left hover:text-primary hover:underline"
                   >
                     {file.name}
@@ -812,8 +821,12 @@ function AdminProjectDetailPage() {
               <Button
                 className="h-11 bg-danger text-white hover:bg-danger/90"
                 disabled={!rejectReason.trim()}
-                onClick={() => {
-                  rejectKurasiWithRefund(project.id, rejectReason.trim());
+                onClick={async () => {
+                  const res = await rejectKurasiWithRefund(project.id, rejectReason.trim());
+                  if (!res.ok) {
+                    toast.error(res.message);
+                    return;
+                  }
                   setRejectOpen(false);
                   toast.error("Naskah ditolak — record refund masuk Keuangan", {
                     description: `Selesaikan transfer & upload bukti refund ${formatRupiah(project.invoice.amount)} di tab Refund.`,
@@ -881,12 +894,16 @@ function AdminProjectDetailPage() {
               <Button
                 className="h-11"
                 disabled={!scopeDesc.trim() || Number(scopeAmount) <= 0}
-                onClick={() => {
-                  createScopeChangeInvoice(project.id, {
+                onClick={async () => {
+                  const res = await createScopeChangeInvoice(project.id, {
                     targetStage: scopeStage,
                     description: scopeDesc.trim(),
                     amount: Number(scopeAmount),
                   });
+                  if (!res.ok) {
+                    toast.error(res.message);
+                    return;
+                  }
                   setScopeOpen(false);
                   setScopeDesc("");
                   toast.success("Invoice perubahan scope diterbitkan ke penulis.");

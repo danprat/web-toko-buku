@@ -3,6 +3,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { catatAudit } from "../audit";
 import { getDb, type Db } from "../db";
+import { getSettings, QRIS_REKENING_KODE } from "../settings";
 import {
   invoice as invoiceTable,
   notifikasi,
@@ -52,26 +53,106 @@ export function canTransitionOrder(from: OrderStatus, to: OrderStatus): boolean 
 
 export async function audit(
   db: Db,
-  input: { userId?: string | null; aksi: string; entitas: string; entitasId?: string | null; payload?: Record<string, unknown> },
+  input: {
+    userId?: string | null;
+    aksi: string;
+    entitas: string;
+    entitasId?: string | null;
+    payload?: Record<string, unknown>;
+  },
 ): Promise<void> {
   await catatAudit(db, input);
 }
 
-export async function rekeningLabelById(db: Db, id: string): Promise<string | null> {
-  const [row] = await db.select().from(rekeningBank).where(eq(rekeningBank.id, id)).limit(1);
-  return row ? `${row.bankNama} ${row.noRekening}` : null;
+export function formatRekeningLabel(row: {
+  kode: string;
+  bankNama: string;
+  noRekening: string;
+  atasNama: string;
+}): string {
+  if (row.kode === QRIS_REKENING_KODE) {
+    return row.noRekening && row.noRekening !== "QRIS" && row.noRekening !== row.atasNama
+      ? `QRIS · ${row.atasNama} (${row.noRekening})`
+      : `QRIS — ${row.atasNama}`;
+  }
+  return `${row.bankNama} ${row.noRekening}`;
 }
 
-/** Cocokkan label "BCA 3820 1188 42" (dipilih di UI) ke rekening aktif; fallback rekening aktif pertama. */
+export async function rekeningLabelById(db: Db, id: string): Promise<string | null> {
+  const [row] = await db.select().from(rekeningBank).where(eq(rekeningBank.id, id)).limit(1);
+  return row ? formatRekeningLabel(row) : null;
+}
+
+async function ensureQrisRekeningAnchor(db: Db) {
+  const settings = await getSettings(db);
+  const merchantName = settings.qris?.merchantName || settings.brandName || "Ruang Naskah";
+  const nmid = settings.qris?.nmid?.trim() || "QRIS";
+  const now = Date.now();
+  const [existing] = await db
+    .select()
+    .from(rekeningBank)
+    .where(eq(rekeningBank.kode, QRIS_REKENING_KODE))
+    .limit(1);
+  if (existing) {
+    if (existing.atasNama !== merchantName || existing.noRekening !== nmid || existing.aktif) {
+      await db
+        .update(rekeningBank)
+        .set({
+          bankNama: "QRIS",
+          noRekening: nmid,
+          atasNama: merchantName,
+          aktif: false,
+          updatedAt: now,
+        })
+        .where(eq(rekeningBank.id, existing.id));
+    }
+    return {
+      ...existing,
+      bankNama: "QRIS",
+      noRekening: nmid,
+      atasNama: merchantName,
+      aktif: false,
+    };
+  }
+  const id = crypto.randomUUID();
+  const created = {
+    id,
+    kode: QRIS_REKENING_KODE,
+    bankNama: "QRIS",
+    noRekening: nmid,
+    atasNama: merchantName,
+    aktif: false,
+    createdAt: now,
+    updatedAt: now,
+  };
+  await db.insert(rekeningBank).values(created);
+  return created;
+}
+
+/** Cocokkan label "BCA 3820 1188 42" atau "QRIS — ..." ke metode aktif; fallback ke metode aktif pertama. */
 export async function resolveRekeningByLabel(
   db: Db,
   label: string,
 ): Promise<{ id: string; label: string } | null> {
-  const rows = await db.select().from(rekeningBank).where(eq(rekeningBank.aktif, true));
+  const settings = await getSettings(db);
+  const hasActiveQris = Boolean(settings.qris?.active && settings.qris.imageUrl);
+  if (label.trim().toUpperCase().startsWith("QRIS") && hasActiveQris) {
+    const row = await ensureQrisRekeningAnchor(db);
+    return { id: row.id, label: formatRekeningLabel(row) };
+  }
+  const rows = (await db.select().from(rekeningBank).where(eq(rekeningBank.aktif, true))).filter(
+    (r) => r.kode !== QRIS_REKENING_KODE,
+  );
   const match = rows.find((r) => `${r.bankNama} ${r.noRekening}` === label);
   const target = match ?? rows[0];
-  if (!target) return null;
-  return { id: target.id, label: `${target.bankNama} ${target.noRekening}` };
+  if (target) {
+    return { id: target.id, label: formatRekeningLabel(target) };
+  }
+  if (hasActiveQris) {
+    const row = await ensureQrisRekeningAnchor(db);
+    return { id: row.id, label: formatRekeningLabel(row) };
+  }
+  return null;
 }
 
 export async function getOrderByKode(db: Db, kode: string) {
@@ -144,9 +225,11 @@ export async function claimProyekStatus(
   const result = await db
     .update(proyekBuku)
     .set({ status: next, updatedAt: Date.now() })
-    .where(expectedList.length === 1
-      ? and(eq(proyekBuku.id, id), eq(proyekBuku.status, expectedList[0]!))
-      : and(eq(proyekBuku.id, id), inArray(proyekBuku.status, expectedList)))
+    .where(
+      expectedList.length === 1
+        ? and(eq(proyekBuku.id, id), eq(proyekBuku.status, expectedList[0]!))
+        : and(eq(proyekBuku.id, id), inArray(proyekBuku.status, expectedList)),
+    )
     .returning({ id: proyekBuku.id });
   return result.length > 0;
 }
@@ -188,8 +271,7 @@ export async function resolveBookAuthorUserId(
       .where(inArray(users.nama, parts));
     for (const part of parts) {
       const matched = candidates.filter((u) => u.nama === part);
-      const preferred =
-        matched.find((u) => u.isAuthor || u.role === "penulis") ?? matched[0];
+      const preferred = matched.find((u) => u.isAuthor || u.role === "penulis") ?? matched[0];
       if (preferred) return preferred.id;
     }
   }

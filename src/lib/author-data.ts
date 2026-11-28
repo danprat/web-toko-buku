@@ -11,7 +11,7 @@ export type ThreadMessage = {
   role: "admin" | "penulis";
   time: string;
   text: string;
-  file?: { name: string; size: string };
+  file?: { name: string; size: string; key?: string | undefined };
 };
 
 export type ProjectStatus =
@@ -47,6 +47,7 @@ export type CoverOption = {
   id: string;
   label: string;
   fileName: string;
+  fileKey?: string | undefined;
   size: string;
   previewUrl?: string | undefined;
   note?: string | undefined;
@@ -55,6 +56,7 @@ export type CoverOption = {
 export type StageResult = {
   name: string;
   fileName: string;
+  fileKey?: string | undefined;
   size: string;
   uploadedAt: string;
   adminNote: string;
@@ -102,7 +104,15 @@ export type AuthorProject = {
   targetReader?: string | undefined;
   estimatedPages?: number | undefined;
   estimatedWords?: number | undefined;
-  writer: { name: string; email: string; phone: string; nik: string; address: string };
+  writer: {
+    userId?: string | undefined;
+    name: string;
+    penName?: string | undefined;
+    email: string;
+    phone: string;
+    nik: string;
+    address: string;
+  };
   packageName: string;
   addOns: string[];
   status: ProjectStatus;
@@ -124,12 +134,20 @@ export type AuthorProject = {
   activeResult?: StageResult | undefined;
   chosenCoverId?: string | undefined;
   printReadyFile?: string | undefined;
+  printReadyKey?: string | undefined;
   thread: ThreadMessage[];
-  history: { stage: string; round: string; summary: string; resultFile?: string | undefined }[];
+  history: {
+    stage: string;
+    round: string;
+    summary: string;
+    resultFile?: string | undefined;
+    resultFileKey?: string | undefined;
+  }[];
   kurasiChecklist?: { item: string; done: boolean }[] | undefined;
   rejection?: { reason: string; refundCode?: string | undefined; refundStatus: string } | undefined;
-  files: { name: string; version: string; size: string }[];
+  files: { name: string; version: string; size: string; key?: string | undefined }[];
   storeLink?: string | undefined;
+  isbnStatus?: "Belum diajukan" | "Diajukan" | "Terbit" | undefined;
   isbnCetak?: string | undefined;
   isbnDigital?: string | undefined;
   royaltyRate?: { cetak: number; digital: number } | undefined;

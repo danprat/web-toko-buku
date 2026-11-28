@@ -3,12 +3,7 @@
 // Helper internal session ada di src/server/auth.ts.
 
 import { createServerFn } from "@tanstack/react-start";
-import {
-  deleteCookie,
-  getCookie,
-  getRequestUrl,
-  setCookie,
-} from "@tanstack/react-start/server";
+import { deleteCookie, getCookie, getRequestUrl, setCookie } from "@tanstack/react-start/server";
 import { and, eq, gt } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../../server/db";
@@ -71,7 +66,6 @@ export const register = createServerFn({ method: "POST" })
     return {
       ok: true as const,
       user: { ...user, role: "pembaca" as const, isAuthor: false, isAdmin: false, phone: null },
-      ticket: token,
     };
   });
 
@@ -104,7 +98,6 @@ export const login = createServerFn({ method: "POST" })
         isAuthor: user.isAuthor,
         isAdmin: user.isAdmin,
       },
-      ticket: token,
     };
   });
 
@@ -144,47 +137,3 @@ export const getSessionUser = createServerFn({ method: "GET" }).handler(async ()
     .limit(1);
   return rows[0] ?? null;
 });
-
-// Tiket sekali-pakai: tukar token sesi baru untuk di-set sebagai cookie oleh
-// route SSR /sesi (Set-Cookie pada respons 302 — merge cookie h3 hanya berjalan
-// untuk respons non-ok di TanStack Start 1.168).
-export const consumeSessionTicket = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ ticket: z.string() }).parse(input))
-  .handler(async ({ data }): Promise<{ ok: boolean; token?: string }> => {
-    const db = await getDb();
-    const ticketHash = await sha256Hex(data.ticket);
-    const [row] = await db
-      .select()
-      .from(sessions)
-      .where(and(eq(sessions.tokenHash, ticketHash), gt(sessions.expiresAt, Date.now())))
-      .limit(1);
-    if (!row) return { ok: false };
-    const newToken = await createSession(db, row.userId);
-    await db.delete(sessions).where(eq(sessions.id, row.id));
-    return { ok: true, token: newToken };
-  });
-
-// Menulis cookie sesi pada konteks request dokumen (dipanggil dari beforeLoad SSR
-// route /sesi). Saat dipanggil dari browser sebagai RPC biasa, cookie diabaikan
-// (limitasi merge Set-Cookie pada respons 200) — pemanggilan selalu lewat SSR.
-export const applySessionCookie = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ token: z.string().nullable() }).parse(input))
-  .handler(async ({ data }): Promise<{ ok: true }> => {
-    if (data.token === null) {
-      deleteCookie(SESSION_COOKIE, { path: "/" });
-      return { ok: true };
-    }
-    const url = getRequestUrl();
-    setSessionCookieWithProtocol(data.token, url.protocol === "https:");
-    return { ok: true };
-  });
-
-function setSessionCookieWithProtocol(token: string, secure: boolean) {
-  setCookie(SESSION_COOKIE, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure,
-    path: "/",
-    maxAge: SESSION_TTL_MS / 1000,
-  });
-}

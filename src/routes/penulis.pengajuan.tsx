@@ -1,19 +1,11 @@
 import { requireLogin } from "@/lib/guard";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import {
-  ArrowLeft,
-  Check,
-  ChevronLeft,
-  Copy,
-  FileText,
-  Lock,
-  Save,
-  UploadCloud,
-} from "lucide-react";
+import { ArrowLeft, Check, ChevronLeft, FileText, Lock, Save, UploadCloud } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { AuthorShell } from "@/components/author-shell";
+import { MetodePembayaran } from "@/components/metode-pembayaran";
 import { StatusBadge } from "@/components/status-badge";
 import { UploadBukti } from "@/components/upload-bukti";
 import { Badge } from "@/components/ui/badge";
@@ -79,7 +71,6 @@ function NewSubmissionPage() {
 
   const packages = state.settings.packages;
   const availableAddOns = state.settings.addOns;
-  const activeBankAccounts = state.settings.bankAccounts.filter((b) => b.active);
 
   const [step, setStep] = useState(1);
   const [packageName, setPackageName] = useState(
@@ -107,7 +98,6 @@ function NewSubmissionPage() {
   const [draftError, setDraftError] = useState("");
   const [errors, setErrors] = useState<FormErrors>({});
   const [createdProjectId, setCreatedProjectId] = useState<string | null>(null);
-  const [copied, setCopied] = useState("");
   const [savedNotice, setSavedNotice] = useState(false);
 
   const fileInput = useRef<HTMLInputElement>(null);
@@ -142,6 +132,13 @@ function NewSubmissionPage() {
       // noop
     }
   }, [form, packageName, addOns, createdProjectId]);
+
+  useEffect(() => {
+    if (packages.length === 0) return;
+    if (!packages.some((p) => p.name === packageName)) {
+      setPackageName(packages.find((p) => p.popular)?.name ?? packages[0]?.name ?? "");
+    }
+  }, [packages, packageName]);
 
   const includedAddOns = getPackageIncludedAddOns(packageName, packages);
 
@@ -231,16 +228,6 @@ function NewSubmissionPage() {
     });
   };
 
-  const copyValue = async (value: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(value.replace(/\s/g, ""));
-      setCopied(value);
-      toast.success(`${label} tersalin`);
-    } catch {
-      toast.error("Gagal menyalin");
-    }
-  };
-
   const steps = ["Paket & add-on", "Data buku", "Pembayaran"];
 
   return (
@@ -300,12 +287,20 @@ function NewSubmissionPage() {
           {/* Langkah 1: Paket & add-on */}
           {step === 1 && !createdProject && (
             <section aria-label="Pilih paket" className="space-y-6">
-              <div className="grid gap-4 md:grid-cols-3">
+              <div
+                className={`grid gap-4 ${
+                  packages.length === 1
+                    ? "md:grid-cols-1"
+                    : packages.length === 2
+                      ? "md:grid-cols-2"
+                      : "md:grid-cols-3"
+                }`}
+              >
                 {packages.map((plan) => {
                   const selected = packageName === plan.name;
                   return (
                     <button
-                      key={plan.name}
+                      key={plan.code}
                       type="button"
                       role="radio"
                       aria-checked={selected}
@@ -317,6 +312,9 @@ function NewSubmissionPage() {
                           : "border-border hover:border-primary/40",
                       )}
                     >
+                      {plan.popular && (
+                        <Badge className="mb-2 w-fit text-[11px]">Paling dipilih</Badge>
+                      )}
                       <span className="flex items-center justify-between">
                         <span className="font-semibold">{plan.name}</span>
                         <span
@@ -337,7 +335,9 @@ function NewSubmissionPage() {
                         {plan.description}
                       </span>
                       <span className="mt-3 text-xs text-muted-foreground">
-                        Termasuk {plan.exemplarCopies} eksemplar cetak
+                        Termasuk {plan.exemplarCopies} eksemplar cetak · Royalti{" "}
+                        {plan.royaltyCetak ?? state.settings.defaultRoyaltyCetak}%/
+                        {plan.royaltyDigital ?? state.settings.defaultRoyaltyDigital}%
                       </span>
                     </button>
                   );
@@ -618,40 +618,7 @@ function NewSubmissionPage() {
                   </span>
                   .
                 </p>
-                {createdProject.status === "draft" && (
-                  <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-                    {activeBankAccounts.map((account) => (
-                      <li
-                        key={account.id}
-                        className="flex items-center justify-between gap-2 border border-border bg-surface p-3.5"
-                      >
-                        <div>
-                          <p className="text-xs font-semibold uppercase text-muted-foreground">
-                            {account.bank}
-                          </p>
-                          <p className="mt-1 text-lg font-semibold tabular-nums">
-                            {account.number}
-                          </p>
-                          <p className="text-xs text-muted-foreground">a.n. {account.holder}</p>
-                        </div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-9 shrink-0"
-                          onClick={() => copyValue(account.number, `Rekening ${account.bank}`)}
-                        >
-                          {copied === account.number ? (
-                            <Check aria-hidden="true" />
-                          ) : (
-                            <Copy aria-hidden="true" />
-                          )}
-                          {copied === account.number ? "Tersalin" : "Salin"}
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                {createdProject.status === "draft" && <MetodePembayaran className="mt-4" />}
               </div>
 
               {createdProject.status === "draft" ? (
@@ -675,9 +642,11 @@ function NewSubmissionPage() {
               )}
 
               <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
-                <Button asChild variant="outline" className="h-11">
-                  <Link to="/admin/verifikasi">Buka antrean verifikasi (simulasi Admin)</Link>
-                </Button>
+                {state.user?.isAdmin && (
+                  <Button asChild variant="outline" className="h-11">
+                    <Link to="/admin/verifikasi">Buka antrean verifikasi</Link>
+                  </Button>
+                )}
                 <Button asChild className="h-11">
                   <Link to="/penulis/proyek/$id" params={{ id: createdProject.id }}>
                     Lihat detail proyek {createdProject.code}

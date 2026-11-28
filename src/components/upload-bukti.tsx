@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { FileText, ImageIcon, UploadCloud } from "lucide-react";
 import { toast } from "sonner";
 
@@ -28,13 +28,27 @@ export function UploadBukti({
   amount: number;
   title?: string;
   reference?: string;
-  onSubmitProof?: (payload: ProofPayload, file: File) => Promise<{ ok: boolean; message?: string }> | void;
+  onSubmitProof?: (
+    payload: ProofPayload,
+    file: File,
+  ) => Promise<{ ok: boolean; message?: string }> | void;
 }) {
   const { state } = useAppStore();
-  const activeAccounts = state.settings.bankAccounts.filter((b) => b.active);
-  const defaultTarget = activeAccounts[0]
-    ? `${activeAccounts[0].bank} ${activeAccounts[0].number}`
-    : "BCA 3820 1188 42";
+  const activeAccounts = useMemo(
+    () => state.settings.bankAccounts.filter((b) => b.active),
+    [state.settings.bankAccounts],
+  );
+  const qris = state.settings.qris;
+  const activeQris = qris?.active && qris.imageUrl ? qris : null;
+  const qrisTargetLabel = activeQris ? `QRIS — ${activeQris.merchantName}` : null;
+  const validTargets = useMemo(
+    () => [
+      ...activeAccounts.map((acc) => `${acc.bank} ${acc.number}`),
+      ...(qrisTargetLabel ? [qrisTargetLabel] : []),
+    ],
+    [activeAccounts, qrisTargetLabel],
+  );
+  const defaultTarget = validTargets[0] ?? "BCA 3820 1188 42";
 
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -51,6 +65,12 @@ export function UploadBukti({
   useEffect(() => {
     setNominal(String(amount));
   }, [amount]);
+
+  useEffect(() => {
+    if (validTargets.length > 0 && !validTargets.includes(targetAccount)) {
+      setTargetAccount(validTargets[0]!);
+    }
+  }, [validTargets, targetAccount]);
 
   useEffect(() => {
     if (!file || file.type === "application/pdf") {
@@ -226,20 +246,20 @@ export function UploadBukti({
           />
         </div>
         <div>
-          <Label htmlFor="upload-sender-bank">Bank asal</Label>
+          <Label htmlFor="upload-sender-bank">Bank / e-wallet asal</Label>
           <Input
             id="upload-sender-bank"
             value={senderBank}
             onChange={(event) => setSenderBank(event.target.value)}
             className="mt-1.5 h-11"
-            placeholder="Contoh: BCA"
+            placeholder="Contoh: BCA / GoPay / OVO / DANA"
           />
         </div>
         <div className="sm:col-span-2">
-          <Label htmlFor="upload-target-bank">Rekening tujuan transfer</Label>
+          <Label htmlFor="upload-target-bank">Rekening / metode tujuan</Label>
           <Select value={targetAccount} onValueChange={setTargetAccount}>
             <SelectTrigger id="upload-target-bank" className="mt-1.5 h-11 w-full">
-              <SelectValue placeholder="Pilih rekening tujuan" />
+              <SelectValue placeholder="Pilih metode tujuan" />
             </SelectTrigger>
             <SelectContent>
               {activeAccounts.map((acc) => {
@@ -250,6 +270,12 @@ export function UploadBukti({
                   </SelectItem>
                 );
               })}
+              {qrisTargetLabel && activeQris && (
+                <SelectItem value={qrisTargetLabel}>
+                  {qrisTargetLabel}
+                  {activeQris.nmid ? ` (${activeQris.nmid})` : ""}
+                </SelectItem>
+              )}
             </SelectContent>
           </Select>
         </div>

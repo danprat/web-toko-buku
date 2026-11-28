@@ -1,7 +1,7 @@
 import { requireLogin } from "@/lib/guard";
 import { createFileRoute } from "@tanstack/react-router";
 import { Info, Save } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { AuthorShell } from "@/components/author-shell";
@@ -37,18 +37,22 @@ export const Route = createFileRoute("/penulis/profil")({
 function ProfilePage() {
   const { state, updateAuthorProfile } = useAppStore();
   // Bundle penulis menyertakan profil sesi.
-  const profile = state.authorProfiles[0] ?? {
-    name: state.user?.nama ?? "",
-    email: state.user?.email ?? "",
-    phone: state.user?.phone ?? "",
-    nik: "",
-    addressKtp: "",
-    shippingAddress: { full: "", kecamatan: "", kota: "", postal: "" },
-    bankName: "",
-    bankNumber: "",
-    bankHolder: "",
-    bankVerified: false,
-  };
+  const profile = useMemo(
+    () =>
+      state.authorProfiles[0] ?? {
+        name: state.user?.nama ?? "",
+        email: state.user?.email ?? "",
+        phone: state.user?.phone ?? "",
+        nik: "",
+        addressKtp: "",
+        shippingAddress: { full: "", kecamatan: "", kota: "", postal: "" },
+        bankName: "",
+        bankNumber: "",
+        bankHolder: "",
+        bankVerified: false,
+      },
+    [state.authorProfiles, state.user?.email, state.user?.nama, state.user?.phone],
+  );
 
   const [name, setName] = useState(profile.name);
   const [nik, setNik] = useState(profile.nik);
@@ -95,31 +99,38 @@ function ProfilePage() {
   return (
     <AuthorShell title="Profil & Rekening">
       <form
-        onSubmit={(event) => {
+        onSubmit={async (event) => {
           event.preventDefault();
           if (mismatch || nikInvalid) {
             toast.error("Periksa kembali NIK (16 digit) dan konfirmasi nomor rekening.");
             return;
           }
-          void updateAuthorProfile({
-            namaLengkapKtp: name.trim(),
-            nik: nik.trim(),
-            alamat: addressKtp.trim(),
-            shippingAddress: {
-              full: shipFull.trim(),
-              kecamatan: shipKecamatan,
-              kota: shipKota,
-              postal: shipPostal.trim(),
-            },
-            bankName,
-            bankNumber: accountNumber.trim(),
-            bankHolder: bankHolder.trim(),
-          }).then(() => {
-            toast.success("Profil & rekening tersimpan", {
-              description:
-                "Perubahan rekening otomatis masuk antrean verifikasi Admin di modul Keuangan.",
+          try {
+            const res = await updateAuthorProfile({
+              namaLengkapKtp: name.trim(),
+              nik: nik.trim(),
+              phone: phone.trim(),
+              alamat: addressKtp.trim(),
+              shippingAddress: {
+                full: shipFull.trim(),
+                kecamatan: shipKecamatan,
+                kota: shipKota,
+                postal: shipPostal.trim(),
+              },
+              bankName,
+              bankNumber: accountNumber.trim(),
+              bankHolder: bankHolder.trim(),
             });
-          });
+            if (!res.ok) {
+              toast.error("Gagal menyimpan profil", { description: res.message });
+              return;
+            }
+            toast.success("Profil & rekening tersimpan", { description: res.message });
+          } catch (err) {
+            toast.error("Gagal menyimpan profil", {
+              description: err instanceof Error ? err.message : "Terjadi kesalahan server.",
+            });
+          }
         }}
         className="grid gap-8 lg:grid-cols-[1fr_300px]"
       >
@@ -181,10 +192,14 @@ function ProfilePage() {
                 <Input
                   id="profile-email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  readOnly
+                  aria-readonly="true"
                   type="email"
-                  className="mt-1.5 h-11"
+                  className="mt-1.5 h-11 bg-muted text-muted-foreground"
                 />
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Mengikuti email akun yang terdaftar untuk login.
+                </p>
               </div>
             </div>
           </section>

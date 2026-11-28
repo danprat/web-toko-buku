@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { BookOpenCheck, LogIn } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -9,7 +9,7 @@ import { StorefrontShell } from "@/components/storefront-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { login } from "@/functions/api/auth-fns";
+import { sanitizeRedirectPath } from "@/lib/domain/state-machine";
 
 export const Route = createFileRoute("/login")({
   validateSearch: z.object({ redirect: z.string().optional() }),
@@ -26,7 +26,6 @@ export const Route = createFileRoute("/login")({
 });
 
 function LoginPage() {
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const search = Route.useSearch();
   const [email, setEmail] = useState("");
@@ -38,16 +37,30 @@ function LoginPage() {
     event.preventDefault();
     setBusy(true);
     setError("");
-    const result = await login({ data: { email: email.trim(), password } });
-    setBusy(false);
-    if (!result.ok) {
-      setError(result.message ?? "Gagal masuk.");
-      return;
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ email: email.trim(), password }),
+      });
+      const result = (await response.json()) as {
+        ok: boolean;
+        message?: string;
+        user?: { nama: string };
+      };
+      if (!response.ok || !result.ok || !result.user) {
+        setError(result.message ?? "Gagal masuk.");
+        return;
+      }
+      queryClient.clear();
+      toast.success(`Selamat datang kembali, ${result.user.nama}!`);
+      window.location.assign(sanitizeRedirectPath(search.redirect));
+    } catch {
+      setError("Gagal menghubungi server.");
+    } finally {
+      setBusy(false);
     }
-    queryClient.clear();
-    toast.success(`Selamat datang kembali, ${result.user.nama}!`);
-    const rd = search.redirect && search.redirect.startsWith("/") ? search.redirect : "/";
-    window.location.assign(`/sesi?ticket=${encodeURIComponent(result.ticket)}&rd=${encodeURIComponent(rd)}`);
   };
 
   return (

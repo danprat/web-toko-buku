@@ -93,7 +93,9 @@ const epub = (title) =>
     ["mimetype", Buffer.from("application/epub+zip")],
     [
       "META-INF/container.xml",
-      Buffer.from('<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/index.xhtml" media-type="application/xhtml+xml"/></rootfiles></container>'),
+      Buffer.from(
+        '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/index.xhtml" media-type="application/xhtml+xml"/></rootfiles></container>',
+      ),
     ],
     [
       "OEBPS/index.xhtml",
@@ -112,7 +114,13 @@ const items = [
   ["peta_bintang_master.epub", "Peta Bintang (EPUB Demo)", "epub"],
 ];
 for (const [file, title, kind] of items) {
-  const data = kind === "pdf" ? pdf(title, ["Dokumen demo print-on-demand & lisensi digital.", "Ruang Naskah — watermark per pembeli diterapkan pada edisi produksi."]) : epub(title);
+  const data =
+    kind === "pdf"
+      ? pdf(title, [
+          "Dokumen demo print-on-demand & lisensi digital.",
+          "Ruang Naskah — watermark per pembeli diterapkan pada edisi produksi.",
+        ])
+      : epub(title);
   writeFileSync(`seed/ebooks/${file}`, data);
   console.log("ok", file, data.length, "bytes");
 }

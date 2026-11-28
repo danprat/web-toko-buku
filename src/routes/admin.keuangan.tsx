@@ -176,9 +176,13 @@ function FinancePage() {
   ).length;
 
   const financeReport = useMemo(() => {
-    const jasaVerified = state.projects
-      .filter((p) => p.invoice.paid)
-      .reduce((sum, p) => sum + p.invoice.amount, 0);
+    const jasaVerified = state.projects.reduce((sum, p) => {
+      const base = p.invoice.paid ? p.invoice.amount : 0;
+      const scope = (p.scopeInvoices ?? [])
+        .filter((s) => s.status === "lunas")
+        .reduce((sSum, s) => sSum + s.amount, 0);
+      return sum + base + scope;
+    }, 0);
 
     const paidOrders = state.orders.filter(
       (o) =>
@@ -187,10 +191,15 @@ function FinancePage() {
     );
     let cetakRevenue = 0;
     let digitalRevenue = 0;
+    let netBookRevenue = 0;
+    let shippingIn = 0;
     for (const o of paidOrders) {
+      shippingIn += o.shipping;
       for (const item of o.items) {
-        if (item.jenis === "fisik") cetakRevenue += item.price * item.qty;
-        else digitalRevenue += item.price * item.qty;
+        const lineTotal = item.price * item.qty;
+        if (item.jenis === "fisik") cetakRevenue += lineTotal;
+        else digitalRevenue += lineTotal;
+        if (!item.refunded) netBookRevenue += lineTotal;
       }
     }
 
@@ -206,15 +215,18 @@ function FinancePage() {
     ).length;
     const refundRate =
       paidOrders.length > 0 ? Math.round((refundedOrdersCount / paidOrders.length) * 100) : 0;
+    const totalIn = jasaVerified + cetakRevenue + digitalRevenue + shippingIn;
 
     return {
       jasaVerified,
       cetakRevenue,
       digitalRevenue,
-      totalIn: jasaVerified + cetakRevenue + digitalRevenue,
+      shippingIn,
+      netBookRevenue,
+      totalIn,
       refundOut,
       payoutOut,
-      netCash: jasaVerified + cetakRevenue + digitalRevenue - refundOut - payoutOut,
+      netCash: totalIn - refundOut - payoutOut,
       paidOrdersCount: paidOrders.length,
       refundedOrdersCount,
       refundRate,
@@ -231,7 +243,11 @@ function FinancePage() {
             (ledgerPeriod === "Semua" || entry.date.startsWith(ledgerPeriod)),
         )
         .sort((a, b) => {
-          if (a.createdAtMs !== undefined && b.createdAtMs !== undefined && a.createdAtMs !== b.createdAtMs) {
+          if (
+            a.createdAtMs !== undefined &&
+            b.createdAtMs !== undefined &&
+            a.createdAtMs !== b.createdAtMs
+          ) {
             return b.createdAtMs - a.createdAtMs;
           }
           return b.date.localeCompare(a.date) || b.id.localeCompare(a.id);
@@ -272,7 +288,7 @@ function FinancePage() {
         <MetricCard
           label="Kas masuk terverifikasi"
           value={formatRupiah(financeReport.totalIn)}
-          hint="Jasa + buku cetak + buku digital"
+          hint="Jasa + buku + ongkir"
           icon={Layers}
         />
       </section>
@@ -764,6 +780,10 @@ function FinancePage() {
                   <dt className="text-muted-foreground">Masuk — buku digital</dt>
                   <dd className="font-semibold">{formatRupiah(financeReport.digitalRevenue)}</dd>
                 </div>
+                <div className="flex justify-between gap-3 border-b border-border pb-2.5">
+                  <dt className="text-muted-foreground">Masuk — ongkir pesanan</dt>
+                  <dd className="font-semibold">{formatRupiah(financeReport.shippingIn)}</dd>
+                </div>
                 <div className="flex justify-between gap-3 border-b border-border pb-2.5 text-danger">
                   <dt>Keluar — refund selesai</dt>
                   <dd className="font-semibold">−{formatRupiah(financeReport.refundOut)}</dd>
@@ -783,10 +803,10 @@ function FinancePage() {
                 <h2 className="font-semibold">Liabilitas &amp; Pendapatan per Lini</h2>
                 <dl className="mt-4 space-y-3 text-sm">
                   <div className="flex justify-between gap-3 border-b border-border pb-2.5">
-                    <dt className="text-muted-foreground">Total pendapatan buku (tanpa ongkir)</dt>
-                    <dd className="font-semibold">
-                      {formatRupiah(financeReport.cetakRevenue + financeReport.digitalRevenue)}
-                    </dd>
+                    <dt className="text-muted-foreground">
+                      Pendapatan buku bersih (tanpa ongkir &amp; refund)
+                    </dt>
+                    <dd className="font-semibold">{formatRupiah(financeReport.netBookRevenue)}</dd>
                   </div>
                   <div className="flex justify-between gap-3 border-b border-border pb-2.5">
                     <dt className="text-muted-foreground">Hutang royalti aktif (liabilitas)</dt>
@@ -886,7 +906,9 @@ function FinancePage() {
                       "Bukti tersimpan, entri ledger payout dibuat, dan hutang royalti otomatis berkurang.",
                   });
                 } catch (err) {
-                  toast.error(err instanceof Error ? err.message : "Gagal menandai payout dibayar.");
+                  toast.error(
+                    err instanceof Error ? err.message : "Gagal menandai payout dibayar.",
+                  );
                 } finally {
                   setSubmitting(false);
                 }
@@ -1072,7 +1094,9 @@ function FinancePage() {
             </Button>
             <Button
               className="h-11"
-              disabled={!effectiveAdjWriterKey || !adjDesc.trim() || !Number(adjAmount) || submitting}
+              disabled={
+                !effectiveAdjWriterKey || !adjDesc.trim() || !Number(adjAmount) || submitting
+              }
               onClick={async () => {
                 const target = writerOptions.find((w) => w.key === effectiveAdjWriterKey);
                 if (!target) return;

@@ -191,8 +191,12 @@ function AuthorDashboardPage() {
                       {ex.status === "dikirim" && (
                         <button
                           type="button"
-                          onClick={() => {
-                            confirmOrderReceived(ex.code);
+                          onClick={async () => {
+                            const res = await confirmOrderReceived(ex.code);
+                            if (!res.ok) {
+                              toast.error(res.message);
+                              return;
+                            }
                             toast.success("Eksemplar ditandai diterima");
                           }}
                           className="text-xs font-semibold text-success hover:underline"

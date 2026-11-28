@@ -125,7 +125,7 @@ function BookFormPage() {
     uploadBookCovers,
     saveCoverGallery,
   } = useAppStore();
-  void 0
+  void 0;
 
   const explicitProject = proyekId
     ? state.projects.find((p) => p.id.toLowerCase() === proyekId.toLowerCase())
@@ -182,7 +182,7 @@ function BookFormPage() {
   const [uploadTarget, setUploadTarget] = useState("");
   const [uploadingMaster, setUploadingMaster] = useState<string | null>(null);
   const [masterVersi, setMasterVersi] = useState<
-    { format: string; versiNo: number; fileName: string; uploadedAt: string }[]
+    { slug: string; format: string; versiNo: number; fileName: string; uploadedAt: string }[]
   >([]);
   const coverInput = useRef<HTMLInputElement>(null);
 
@@ -191,7 +191,7 @@ function BookFormPage() {
     const gallery = existingBook.coverGallery ?? [];
     setCoverGallery(gallery);
     if (existingBook.cover) setCoverUrl(existingBook.cover);
-  }, [existingBook?.slug]);
+  }, [existingBook]);
 
   useEffect(() => {
     if (bukuId === "baru") return;
@@ -226,7 +226,7 @@ function BookFormPage() {
 
     if (sourceProject) {
       setTitle(sourceProject.title);
-      setAuthor(sourceProject.writer.name);
+      setAuthor(sourceProject.writer.penName || sourceProject.writer.name);
       setPublisher(state.settings.brandName);
       setCategory(sourceProject.category || "Fiksi");
       setSynopsis(sourceProject.synopsis);
@@ -560,7 +560,10 @@ function BookFormPage() {
                       if (v !== "__kustom") setDimensions(v);
                     }}
                   >
-                    <SelectTrigger className="mt-1.5 h-9 w-full bg-background text-xs" aria-label="Pilih ukuran cetak preset">
+                    <SelectTrigger
+                      className="mt-1.5 h-9 w-full bg-background text-xs"
+                      aria-label="Pilih ukuran cetak preset"
+                    >
                       <SelectValue placeholder="Preset ukuran" />
                     </SelectTrigger>
                     <SelectContent>
@@ -706,7 +709,12 @@ function BookFormPage() {
                             variant="outline"
                             className="h-9"
                             onClick={() => pickFile(format.name)}
-                            disabled={uploadingMaster !== null}
+                            disabled={isNew || uploadingMaster !== null}
+                            title={
+                              isNew
+                                ? "Simpan buku terlebih dahulu sebelum upload file master"
+                                : undefined
+                            }
                           >
                             {uploadingMaster === format.name ? (
                               "Mengunggah…"
@@ -724,8 +732,9 @@ function BookFormPage() {
                               />
                               <span className="truncate">{format.masterFile}</span>
                               {(() => {
+                                const currentSlug = existingBook?.slug ?? computedSlug;
                                 const v = [...masterVersi]
-                                  .filter((m) => m.format === format.name)
+                                  .filter((m) => m.slug === currentSlug && m.format === format.name)
                                   .sort((a, b) => b.versiNo - a.versiNo)[0];
                                 return v ? (
                                   <span className="shrink-0 rounded bg-info-soft px-1 text-[10px] font-semibold text-info-foreground">
@@ -736,7 +745,11 @@ function BookFormPage() {
                             </span>
                           ) : (
                             <span className="text-xs text-danger">
-                              {status === "pra_terbit" ? "Saat terbit" : "Wajib"}
+                              {isNew
+                                ? "Simpan buku dulu"
+                                : status === "pra_terbit"
+                                  ? "Saat terbit"
+                                  : "Wajib"}
                             </span>
                           )}
                         </div>
@@ -909,7 +922,11 @@ function BookFormPage() {
                   disabled={uploadingCover}
                 >
                   <UploadCloud aria-hidden="true" />{" "}
-                  {uploadingCover ? "Mengunggah…" : coverGallery.length === 0 ? "Unggah sampul" : "Tambah sampul"}
+                  {uploadingCover
+                    ? "Mengunggah…"
+                    : coverGallery.length === 0
+                      ? "Unggah sampul"
+                      : "Tambah sampul"}
                 </Button>
                 <p className="mt-2 text-[11px] leading-4 text-muted-foreground">
                   Bisa pilih beberapa gambar sekaligus (JPG/PNG/WEBP, maks 5 MB per gambar). Klik
@@ -1015,7 +1032,11 @@ function BookFormPage() {
               const gallery = [...coverGallery, ...result.urls];
               setCoverGallery(gallery);
               setCoverUrl(result.urls[0] ?? coverUrl);
-              void saveCoverGallery(existingBook?.slug ?? bukuId, gallery, result.urls[0] ?? coverUrl);
+              void saveCoverGallery(
+                existingBook?.slug ?? bukuId,
+                gallery,
+                result.urls[0] ?? coverUrl,
+              );
               toast.success(`${result.urls.length} sampul terunggah`, {
                 description: "Sampul pertama dijadikan sampul utama.",
               });

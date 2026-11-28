@@ -12,6 +12,7 @@ import {
   Pencil,
   Send,
 } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
@@ -52,6 +53,47 @@ function IsbnPage() {
     markIsbnSubmitted,
     markIsbnIssuedAndReady,
   } = useAppStore();
+  const [isbnDrafts, setIsbnDrafts] = useState<
+    Record<string, { isbnCetak?: string; isbnDigital?: string }>
+  >({});
+
+  const getDraftValue = (
+    projectCode: string,
+    field: "isbnCetak" | "isbnDigital",
+    serverValue: string,
+  ) => isbnDrafts[projectCode]?.[field] ?? serverValue;
+
+  const setDraftValue = (
+    projectCode: string,
+    field: "isbnCetak" | "isbnDigital",
+    value: string,
+  ) => {
+    setIsbnDrafts((prev) => ({
+      ...prev,
+      [projectCode]: { ...prev[projectCode], [field]: value },
+    }));
+  };
+
+  const commitIsbnDraft = async (
+    projectCode: string,
+    field: "isbnCetak" | "isbnDigital",
+    serverValue: string,
+  ) => {
+    const draft = isbnDrafts[projectCode]?.[field];
+    if (draft === undefined || draft === serverValue) return true;
+    const res = await updateIsbnRecord(projectCode, { [field]: draft });
+    if (!res.ok) {
+      toast.error("Gagal menyimpan ISBN", { description: res.message });
+      return false;
+    }
+    setIsbnDrafts((prev) => {
+      const curr = { ...prev[projectCode] };
+      delete curr[field];
+      return { ...prev, [projectCode]: curr };
+    });
+    toast.success("Nomor ISBN tersimpan");
+    return true;
+  };
 
   const copyPerpusnasUrl = async (slug: string) => {
     const origin =
@@ -108,8 +150,7 @@ function IsbnPage() {
               const pendingOver14 =
                 row.status === "Diajukan" &&
                 row.submittedAt !== "—" &&
-                (Date.now() - new Date(row.submittedAt).getTime()) / 86400000 >
-                  14;
+                (Date.now() - new Date(row.submittedAt).getTime()) / 86400000 > 14;
 
               return (
                 <tr
@@ -205,10 +246,19 @@ function IsbnPage() {
                   </td>
                   <td className="px-4 py-4">
                     <Input
-                      value={row.isbnCetak}
+                      value={getDraftValue(row.projectCode, "isbnCetak", row.isbnCetak)}
                       onChange={(event) =>
-                        updateIsbnRecord(row.projectCode, { isbnCetak: event.target.value })
+                        setDraftValue(row.projectCode, "isbnCetak", event.target.value)
                       }
+                      onBlur={() =>
+                        void commitIsbnDraft(row.projectCode, "isbnCetak", row.isbnCetak)
+                      }
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                          event.preventDefault();
+                          void commitIsbnDraft(row.projectCode, "isbnCetak", row.isbnCetak);
+                        }
+                      }}
                       placeholder="978-623-…"
                       aria-label={`ISBN cetak ${row.title}`}
                       className="h-9 w-40 text-sm"
@@ -216,10 +266,19 @@ function IsbnPage() {
                   </td>
                   <td className="px-4 py-4">
                     <Input
-                      value={row.isbnDigital}
+                      value={getDraftValue(row.projectCode, "isbnDigital", row.isbnDigital)}
                       onChange={(event) =>
-                        updateIsbnRecord(row.projectCode, { isbnDigital: event.target.value })
+                        setDraftValue(row.projectCode, "isbnDigital", event.target.value)
                       }
+                      onBlur={() =>
+                        void commitIsbnDraft(row.projectCode, "isbnDigital", row.isbnDigital)
+                      }
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                          event.preventDefault();
+                          void commitIsbnDraft(row.projectCode, "isbnDigital", row.isbnDigital);
+                        }
+                      }}
                       placeholder="978-623-…"
                       aria-label={`ISBN digital ${row.title}`}
                       className="h-9 w-40 text-sm"
@@ -230,22 +289,26 @@ function IsbnPage() {
                       <label className="flex items-center gap-2 text-sm">
                         <Checkbox
                           checked={row.legal.depositEksemplar}
-                          onCheckedChange={(checked) =>
-                            updateIsbnRecord(row.projectCode, {
+                          onCheckedChange={async (checked) => {
+                            const res = await updateIsbnRecord(row.projectCode, {
                               legal: { ...row.legal, depositEksemplar: checked === true },
-                            })
-                          }
+                            });
+                            if (!res.ok) toast.error(res.message);
+                            else toast.success(res.message);
+                          }}
                         />
                         Deposit KCKR (pasca-terbit)
                       </label>
                       <label className="flex items-center gap-2 text-sm">
                         <Checkbox
                           checked={row.legal.haki}
-                          onCheckedChange={(checked) =>
-                            updateIsbnRecord(row.projectCode, {
+                          onCheckedChange={async (checked) => {
+                            const res = await updateIsbnRecord(row.projectCode, {
                               legal: { ...row.legal, haki: checked === true },
-                            })
-                          }
+                            });
+                            if (!res.ok) toast.error(res.message);
+                            else toast.success(res.message);
+                          }}
                         />
                         HAKI
                       </label>
@@ -285,12 +348,34 @@ function IsbnPage() {
                         <Button
                           size="sm"
                           className="h-9"
-                          disabled={!row.isbnCetak.trim() && !row.isbnDigital.trim()}
-                          onClick={() => {
-                            void markIsbnIssuedAndReady(row.projectCode).then((res) => {
-                              if (res.ok) toast.success(res.message);
-                              else toast.error(res.message);
-                            });
+                          disabled={
+                            !getDraftValue(row.projectCode, "isbnCetak", row.isbnCetak).trim() &&
+                            !getDraftValue(row.projectCode, "isbnDigital", row.isbnDigital).trim()
+                          }
+                          onClick={async () => {
+                            const draftCetak = getDraftValue(
+                              row.projectCode,
+                              "isbnCetak",
+                              row.isbnCetak,
+                            );
+                            const draftDigital = getDraftValue(
+                              row.projectCode,
+                              "isbnDigital",
+                              row.isbnDigital,
+                            );
+                            if (draftCetak !== row.isbnCetak || draftDigital !== row.isbnDigital) {
+                              const saved = await updateIsbnRecord(row.projectCode, {
+                                isbnCetak: draftCetak,
+                                isbnDigital: draftDigital,
+                              });
+                              if (!saved.ok) {
+                                toast.error(saved.message);
+                                return;
+                              }
+                            }
+                            const res = await markIsbnIssuedAndReady(row.projectCode);
+                            if (res.ok) toast.success(res.message);
+                            else toast.error(res.message);
                           }}
                         >
                           <Check aria-hidden="true" /> ISBN Terbit → Siap Terbit

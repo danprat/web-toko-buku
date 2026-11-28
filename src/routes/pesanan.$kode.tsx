@@ -3,8 +3,6 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangle,
   ArrowLeft,
-  Check,
-  Copy,
   ExternalLink,
   Library as LibraryIcon,
   MessageSquareWarning,
@@ -17,6 +15,7 @@ import { toast } from "sonner";
 
 import { StorefrontShell } from "@/components/storefront-shell";
 import { EmptyState } from "@/components/empty-state";
+import { MetodePembayaran } from "@/components/metode-pembayaran";
 import { StatusBadge } from "@/components/status-badge";
 import { TimelineTahap } from "@/components/timeline-tahap";
 import { UploadBukti } from "@/components/upload-bukti";
@@ -68,7 +67,6 @@ function OrderDetailPage() {
     submitOrderComplaint,
   } = useAppStore();
 
-  const [copied, setCopied] = useState("");
   const [complaintOpen, setComplaintOpen] = useState(false);
   const [complaintReason, setComplaintReason] = useState("");
   const [complaintItems, setComplaintItems] = useState<string[]>([]);
@@ -97,17 +95,6 @@ function OrderDetailPage() {
 
   const digitalItems = order.items.filter((item) => item.jenis === "digital");
   const licensesActive = hasDigitalLicenseActive(order.status);
-  const activeBankAccounts = state.settings.bankAccounts.filter((b) => b.active);
-
-  const copyValue = async (value: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(value.replace(/\s/g, ""));
-      setCopied(value);
-      toast.success(`${label} tersalin`);
-    } catch {
-      toast.error("Gagal menyalin");
-    }
-  };
 
   return (
     <StorefrontShell activePath="/pesanan">
@@ -168,8 +155,12 @@ function OrderDetailPage() {
               <Button
                 size="sm"
                 className="h-10"
-                onClick={() => {
-                  confirmOrderReceived(order.code);
+                onClick={async () => {
+                  const res = await confirmOrderReceived(order.code);
+                  if (!res.ok) {
+                    toast.error(res.message);
+                    return;
+                  }
                   toast.success("Terima kasih!", {
                     description: "Pesanan ditandai selesai — paket telah Anda terima.",
                   });
@@ -231,44 +222,19 @@ function OrderDetailPage() {
                   variant="ghost"
                   size="sm"
                   className="h-9 text-danger hover:bg-danger/10 hover:text-danger"
-                  onClick={() => {
-                    cancelOrder(order.code);
+                  onClick={async () => {
+                    const res = await cancelOrder(order.code);
+                    if (!res.ok) {
+                      toast.error(res.message);
+                      return;
+                    }
                     toast.info("Pesanan dibatalkan.");
                   }}
                 >
                   Batalkan pesanan
                 </Button>
               </div>
-              <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-                {activeBankAccounts.map((account) => (
-                  <li
-                    key={account.id}
-                    className="flex items-center justify-between gap-3 border border-border bg-surface p-3.5"
-                  >
-                    <div>
-                      <p className="text-xs font-semibold uppercase text-muted-foreground">
-                        {account.bank}
-                      </p>
-                      <p className="mt-1 text-lg font-semibold tabular-nums">{account.number}</p>
-                      <p className="text-xs text-muted-foreground">a.n. {account.holder}</p>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-9 shrink-0"
-                      onClick={() => copyValue(account.number, `Rekening ${account.bank}`)}
-                    >
-                      {copied === account.number ? (
-                        <Check aria-hidden="true" />
-                      ) : (
-                        <Copy aria-hidden="true" />
-                      )}
-                      {copied === account.number ? "Tersalin" : "Salin"}
-                    </Button>
-                  </li>
-                ))}
-              </ul>
+              <MetodePembayaran className="mt-3" />
             </div>
 
             <UploadBukti
@@ -277,9 +243,7 @@ function OrderDetailPage() {
                 order.lastRejectReason ? "Upload ulang bukti transfer" : "Upload bukti transfer"
               }
               reference={order.payment?.invoice ?? order.code}
-              onSubmitProof={(payload, file) =>
-                submitOrderPaymentProof(order.code, payload, file)
-              }
+              onSubmitProof={(payload, file) => submitOrderPaymentProof(order.code, payload, file)}
             />
           </section>
         )}
@@ -300,7 +264,21 @@ function OrderDetailPage() {
                     </p>
                     <p className="text-xs text-muted-foreground">
                       Dibuat {rep.createdAt}
+                      {rep.courier ? ` · ${rep.courier}` : ""}
                       {rep.resi ? ` · Resi ${rep.resi}` : ""}
+                      {rep.trackingUrl && (
+                        <>
+                          {" · "}
+                          <a
+                            href={rep.trackingUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-semibold text-primary hover:underline"
+                          >
+                            Lacak
+                          </a>
+                        </>
+                      )}
                     </p>
                   </div>
                   <StatusBadge status={orderStatusLabel[rep.status]} />
@@ -491,8 +469,16 @@ function OrderDetailPage() {
               <Button
                 className="h-11"
                 disabled={!complaintReason.trim() || complaintItems.length === 0}
-                onClick={() => {
-                  submitOrderComplaint(order.code, complaintItems, complaintReason.trim());
+                onClick={async () => {
+                  const res = await submitOrderComplaint(
+                    order.code,
+                    complaintItems,
+                    complaintReason.trim(),
+                  );
+                  if (!res.ok) {
+                    toast.error(res.message);
+                    return;
+                  }
                   setComplaintOpen(false);
                   setComplaintReason("");
                   toast.success("Komplain terkirim ke admin", {

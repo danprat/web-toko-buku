@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { BookOpenCheck, UserRoundPlus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -9,7 +9,7 @@ import { StorefrontShell } from "@/components/storefront-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { register } from "@/functions/api/auth-fns";
+import { sanitizeRedirectPath } from "@/lib/domain/state-machine";
 
 export const Route = createFileRoute("/daftar")({
   validateSearch: z.object({ redirect: z.string().optional() }),
@@ -26,7 +26,6 @@ export const Route = createFileRoute("/daftar")({
 });
 
 function RegisterPage() {
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const search = Route.useSearch();
   const [nama, setNama] = useState("");
@@ -40,23 +39,35 @@ function RegisterPage() {
     event.preventDefault();
     setBusy(true);
     setError("");
-    const result = await register({
-      data: {
-        nama: nama.trim(),
-        email: email.trim(),
-        ...(phone.trim() ? { phone: phone.trim() } : {}),
-        password,
-      },
-    });
-    setBusy(false);
-    if (!result.ok) {
-      setError(result.message ?? "Gagal mendaftar.");
-      return;
+    try {
+      const response = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          nama: nama.trim(),
+          email: email.trim(),
+          ...(phone.trim() ? { phone: phone.trim() } : {}),
+          password,
+        }),
+      });
+      const result = (await response.json()) as {
+        ok: boolean;
+        message?: string;
+        user?: { nama: string };
+      };
+      if (!response.ok || !result.ok || !result.user) {
+        setError(result.message ?? "Gagal mendaftar.");
+        return;
+      }
+      queryClient.clear();
+      toast.success(`Akun dibuat — selamat datang, ${result.user.nama}!`);
+      window.location.assign(sanitizeRedirectPath(search.redirect));
+    } catch {
+      setError("Gagal menghubungi server.");
+    } finally {
+      setBusy(false);
     }
-    queryClient.clear();
-    toast.success(`Akun dibuat — selamat datang, ${result.user.nama}!`);
-    const rd = search.redirect && search.redirect.startsWith("/") ? search.redirect : "/";
-    window.location.assign(`/sesi?ticket=${encodeURIComponent(result.ticket)}&rd=${encodeURIComponent(rd)}`);
   };
 
   return (

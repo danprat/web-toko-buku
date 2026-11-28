@@ -25,13 +25,15 @@ import {
   getEffectiveFormatPrice,
   isBookPubliclyViewable,
 } from "@/lib/domain/state-machine";
-import { getBook, formatRupiah, type BookFormatName } from "@/lib/publishing-data";
+import { getPublicBookBySlug } from "@/functions/api/state";
+import { formatRupiah, type BookFormatName } from "@/lib/publishing-data";
 import { useAppStore } from "@/lib/store/app-store";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/buku/$slug")({
-  head: ({ params }) => {
-    const book = getBook(params.slug);
+  loader: ({ params }) => getPublicBookBySlug({ data: { slug: params.slug } }),
+  head: ({ loaderData }) => {
+    const book = loaderData ?? undefined;
     const isPrepublish = book?.status === "pra_terbit";
     const titleSuffix = isPrepublish ? " (Proses Pengajuan ISBN)" : "";
     const pageTitle = `${book ? `${book.title}${titleSuffix}` : "Buku"} — Ruang Naskah`;
@@ -62,10 +64,13 @@ export const Route = createFileRoute("/buku/$slug")({
 
 function BookDetailPage() {
   const { slug } = Route.useParams();
+  const loadedBook = Route.useLoaderData();
   const { state, addToCart } = useAppStore();
   const navigate = useNavigate();
 
-  const book = state.books.find((entry) => entry.slug === slug && isBookPubliclyViewable(entry));
+  const book =
+    state.books.find((entry) => entry.slug === slug && isBookPubliclyViewable(entry)) ??
+    (loadedBook && isBookPubliclyViewable(loadedBook) ? loadedBook : undefined);
   const isPrepublish = book?.status === "pra_terbit";
   const activeFormats = book ? getActiveFormats(book) : [];
   const [chosenFormat, setChosenFormat] = useState<BookFormatName | "">(
@@ -113,9 +118,7 @@ function BookDetailPage() {
   const isPhysical = chosen?.name === "Cetak";
   const alreadyLicensed =
     !isPrepublish && chosen && !isPhysical
-      ? state.licenses.some(
-          (l) => l.slug === book.slug && l.format === chosen.name && l.active,
-        )
+      ? state.licenses.some((l) => l.slug === book.slug && l.format === chosen.name && l.active)
       : false;
 
   const handleAddToCart = (goToCheckout: boolean) => {
@@ -172,7 +175,9 @@ function BookDetailPage() {
                   onClick={() => setCoverAktif(url)}
                   className={cn(
                     "overflow-hidden border transition-colors",
-                    coverAktif === url ? "border-primary ring-1 ring-primary" : "border-border hover:border-primary/50",
+                    coverAktif === url
+                      ? "border-primary ring-1 ring-primary"
+                      : "border-border hover:border-primary/50",
                   )}
                   title="Lihat sampul ini"
                 >
@@ -405,8 +410,8 @@ function BookDetailPage() {
                             </span>
                           ) : (
                             <span className="mt-3 inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                              <Droplets className="size-3.5" aria-hidden="true" /> Kode lisensi
-                              per pembeli
+                              <Droplets className="size-3.5" aria-hidden="true" /> Kode lisensi per
+                              pembeli
                             </span>
                           )}
                         </button>

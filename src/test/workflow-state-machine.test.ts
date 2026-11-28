@@ -21,6 +21,8 @@ import {
   isBookPubliclyViewable,
   isBookPurchasable,
   isEntryWithinPeriodCutoff,
+  resolveServerShippingCost,
+  sanitizeRedirectPath,
   toWibIsoDate,
 } from "@/lib/domain/state-machine";
 import {
@@ -344,9 +346,7 @@ describe("Workflow State Machines & Business Rules", () => {
         { jumlah: -30000, createdAt: nov10Ms, tipe: "storno" },
         { jumlah: 140000, createdAt: earlyDecWibMs, tipe: "penjualan_digital" },
       ],
-      [
-        { kode: "PAY-202610-A", periode: "2026-10", totalBruto: 100000, status: "dibayar" },
-      ],
+      [{ kode: "PAY-202610-A", periode: "2026-10", totalBruto: 100000, status: "dibayar" }],
       "2026-12",
     );
     expect(offsetAfterStorno).toEqual({ skip: false, balance: 110000 });
@@ -376,5 +376,49 @@ describe("Workflow State Machines & Business Rules", () => {
     expect(sameDayByMs[0]?.balance).toBe(0);
     expect(sameDayByMs[1]?.id).toBe("zzzz-sale-first");
     expect(sameDayByMs[1]?.balance).toBe(9600);
+  });
+
+  it("sanitizes internal redirect paths and blocks open redirects", () => {
+    expect(sanitizeRedirectPath("/checkout")).toBe("/checkout");
+    expect(sanitizeRedirectPath("/katalog?q=buku&kategori=Fiksi")).toBe(
+      "/katalog?q=buku&kategori=Fiksi",
+    );
+    expect(sanitizeRedirectPath("/penulis/proyek/prj-1#top")).toBe("/penulis/proyek/prj-1#top");
+
+    expect(sanitizeRedirectPath(undefined)).toBe("/");
+    expect(sanitizeRedirectPath("")).toBe("/");
+    expect(sanitizeRedirectPath("//evil.com")).toBe("/");
+    expect(sanitizeRedirectPath("/\\evil.com")).toBe("/");
+    expect(sanitizeRedirectPath("https://evil.com")).toBe("/");
+    expect(sanitizeRedirectPath("javascript:alert(1)")).toBe("/");
+    expect(sanitizeRedirectPath("/checkout\r\nLocation: https://evil.com")).toBe("/");
+  });
+
+  it("validates and resolves server-side shipping costs by zone, weight, and enabled couriers", () => {
+    const couriers = { JNE: true, SiCepat: true, "J&T": false, AnterAja: true };
+    const jne = resolveServerShippingCost("Kota Malang", "JNE Reguler", 1500, couriers);
+    expect(jne).toEqual({ ok: true, price: 52000 });
+
+    const disabledCourier = resolveServerShippingCost("Kota Malang", "J&T Express", 500, couriers);
+    expect(disabledCourier.ok).toBe(false);
+
+    const samedayOutsideJabo = resolveServerShippingCost(
+      "Kota Bandung",
+      "AnterAja Same Day",
+      500,
+      couriers,
+    );
+    expect(samedayOutsideJabo.ok).toBe(false);
+
+    const samedayInsideJabo = resolveServerShippingCost(
+      "Jakarta Pusat",
+      "AnterAja Same Day",
+      500,
+      couriers,
+    );
+    expect(samedayInsideJabo).toEqual({ ok: true, price: 35000 });
+
+    expect(resolveServerShippingCost("", "JNE Reguler", 500, couriers).ok).toBe(false);
+    expect(resolveServerShippingCost("Jakarta Pusat", "", 500, couriers).ok).toBe(false);
   });
 });

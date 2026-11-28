@@ -9,10 +9,16 @@ export type {
   DigitalLicense,
   PublishingAddOn,
   PublishingPackage,
+  QrisConfig,
   ShippingRate,
 } from "@/lib/publishing-data";
 
-import type { BankAccount, PublishingAddOn, PublishingPackage } from "@/lib/publishing-data";
+import type {
+  BankAccount,
+  PublishingAddOn,
+  PublishingPackage,
+  QrisConfig,
+} from "@/lib/publishing-data";
 
 export type SessionUserLike = {
   id: string;
@@ -28,6 +34,7 @@ export type PlatformSettingsLike = {
   packages: PublishingPackage[];
   addOns: PublishingAddOn[];
   bankAccounts: BankAccount[];
+  qris: QrisConfig | null;
   defaultRoyaltyCetak: number;
   defaultRoyaltyDigital: number;
   minPayout: number;

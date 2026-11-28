@@ -17,20 +17,10 @@ export type ProjectStatus =
   | "dibatalkan";
 
 export type StageWorkStatus =
-  | "belum_mulai"
-  | "proses"
-  | "menunggu_approval"
-  | "revisi"
-  | "disetujui"
-  | "selesai";
+  "belum_mulai" | "proses" | "menunggu_approval" | "revisi" | "disetujui" | "selesai";
 
 export type StageName =
-  | "kurasi"
-  | "editing"
-  | "layout_cover"
-  | "proof_cetak"
-  | "isbn"
-  | "siap_terbit";
+  "kurasi" | "editing" | "layout_cover" | "proof_cetak" | "isbn" | "siap_terbit";
 
 export type IsbnStatus = "belum_diajukan" | "diajukan" | "terbit";
 
@@ -55,11 +45,7 @@ export type OrderJenis = "toko" | "eksemplar_penulis";
 export type OrderItemJenis = "fisik" | "digital";
 
 export type InvoiceStatus =
-  | "menunggu_pembayaran"
-  | "menunggu_verifikasi"
-  | "lunas"
-  | "kadaluarsa"
-  | "void";
+  "menunggu_pembayaran" | "menunggu_verifikasi" | "lunas" | "kadaluarsa" | "void";
 
 export type InvoiceTipe = "jasa_penerbitan" | "jasa_scope" | "order";
 
@@ -68,11 +54,7 @@ export type PembayaranStatus = "menunggu_verifikasi" | "terverifikasi" | "ditola
 export type RefundStatus = "diproses" | "selesai";
 
 export type LedgerType =
-  | "penjualan_cetak"
-  | "penjualan_digital"
-  | "storno"
-  | "penyesuaian"
-  | "payout";
+  "penjualan_cetak" | "penjualan_digital" | "storno" | "penyesuaian" | "payout";
 
 export type PayoutStatus = "diproses" | "dibayar" | "rolled_over";
 

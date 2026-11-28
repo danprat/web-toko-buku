@@ -60,8 +60,12 @@ function VerificationPage() {
   const selected: VerificationItem | null =
     state.verifications.find((v) => v.id === selectedId) ?? null;
 
-  const handleApprove = (item: VerificationItem) => {
-    verifyPayment(item.id);
+  const handleApprove = async (item: VerificationItem) => {
+    const res = await verifyPayment(item.id);
+    if (!res.ok) {
+      toast.error("Gagal memverifikasi pembayaran", { description: res.message });
+      return;
+    }
     setSelectedId(null);
     setConfirmOpen(false);
     toast.success("Transfer terverifikasi", {
@@ -76,7 +80,12 @@ function VerificationPage() {
 
   const handleReject = async (item: VerificationItem) => {
     if (!rejectReason.trim()) return;
-    const { voided, attempt } = await rejectPayment(item.id, rejectReason.trim());
+    const res = await rejectPayment(item.id, rejectReason.trim());
+    if (!res.ok) {
+      toast.error("Gagal menolak bukti", { description: res.message });
+      return;
+    }
+    const { voided, attempt } = res;
     setSelectedId(null);
     setRejectOpen(false);
     setRejectReason("");

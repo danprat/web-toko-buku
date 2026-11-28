@@ -4,6 +4,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { downloadBerkas } from "@/lib/download-berkas";
 import { cn } from "@/lib/utils";
 
 export type ThreadMsg = {
@@ -11,7 +12,7 @@ export type ThreadMsg = {
   role: "admin" | "penulis";
   time: string;
   text: string;
-  file?: { name: string; size: string };
+  file?: { name: string; size: string; key?: string | undefined };
 };
 
 export function ThreadRevisi({
@@ -26,12 +27,13 @@ export function ThreadRevisi({
   actorRole: "admin" | "penulis";
   label?: string;
   locked?: boolean;
-  onSend?: (text: string, file?: File) => void;
+  onSend?: (text: string, file?: File) => Promise<{ ok: boolean; message?: string }> | void;
   className?: string;
 }) {
   const [thread, setThread] = useState<ThreadMsg[]>(messages);
   const [draft, setDraft] = useState("");
   const [attachment, setAttachment] = useState<File | null>(null);
+  const [sending, setSending] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -44,12 +46,29 @@ export function ThreadRevisi({
     setAttachment(file);
   };
 
-  const submit = (event: FormEvent<HTMLFormElement>) => {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const text = draft.trim();
-    if (!text || locked) return;
+    if (!text || locked || sending) return;
     if (onSend) {
-      onSend(text, attachment ?? undefined);
+      setSending(true);
+      try {
+        const res = await onSend(text, attachment ?? undefined);
+        if (res && !res.ok) {
+          toast.error("Gagal mengirim pesan", {
+            description: res.message ?? "Terjadi kesalahan saat mengirim pesan.",
+          });
+          return;
+        }
+      } catch (err) {
+        toast.error("Gagal mengirim pesan", {
+          description:
+            err instanceof Error ? err.message : "Terjadi kesalahan saat mengirim pesan.",
+        });
+        return;
+      } finally {
+        setSending(false);
+      }
     } else {
       setThread((current) => [
         ...current,
@@ -58,7 +77,12 @@ export function ThreadRevisi({
           time: "Baru saja",
           text,
           ...(attachment
-            ? { file: { name: attachment.name, size: `${Math.max(1, Math.round(attachment.size / 1024))} KB` } }
+            ? {
+                file: {
+                  name: attachment.name,
+                  size: `${Math.max(1, Math.round(attachment.size / 1024))} KB`,
+                },
+              }
             : {}),
         },
       ]);
@@ -117,13 +141,24 @@ export function ThreadRevisi({
                   )}
                 >
                   <p>{message.text}</p>
-                  {message.file && (
-                    <span className="mt-2 inline-flex items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs">
-                      <FileText className="size-3.5 text-primary" aria-hidden="true" />
-                      {message.file.name}
-                      <span className="text-muted-foreground">· {message.file.size}</span>
-                    </span>
-                  )}
+                  {message.file &&
+                    (message.file.key ? (
+                      <button
+                        type="button"
+                        onClick={() => void downloadBerkas(message.file?.key, message.file?.name)}
+                        className="mt-2 inline-flex items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground hover:border-primary/60 hover:text-primary"
+                      >
+                        <FileText className="size-3.5 text-primary" aria-hidden="true" />
+                        {message.file.name}
+                        <span className="text-muted-foreground">· {message.file.size}</span>
+                      </button>
+                    ) : (
+                      <span className="mt-2 inline-flex items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs">
+                        <FileText className="size-3.5 text-primary" aria-hidden="true" />
+                        {message.file.name}
+                        <span className="text-muted-foreground">· {message.file.size}</span>
+                      </span>
+                    ))}
                 </div>
               </div>
             </div>
@@ -170,8 +205,8 @@ export function ThreadRevisi({
                 </span>
               )}
             </div>
-            <Button type="submit" className="h-11 shrink-0" disabled={!draft.trim()}>
-              <Send aria-hidden="true" /> Kirim
+            <Button type="submit" className="h-11 shrink-0" disabled={!draft.trim() || sending}>
+              <Send aria-hidden="true" /> {sending ? "Mengirim…" : "Kirim"}
             </Button>
           </div>
         </form>

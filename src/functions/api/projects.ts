@@ -4,15 +4,18 @@
 import { createServerFn } from "@tanstack/react-start";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
-import {
-  canActivateFormat,
-  checkPerpusnasReadiness,
-  slugify,
-} from "@/lib/domain/state-machine";
+import { canActivateFormat, checkPerpusnasReadiness, slugify } from "@/lib/domain/state-machine";
 import { getDb, getR2 } from "../../server/db";
 import { getCurrentUser, requireAdmin, requireUser } from "../../server/auth";
 import { getSettings } from "../../server/settings";
-import { audit, notifyAdmins, notifyUser, claimProyekStatus, DAY_MS } from "../../server/api/helpers";
+import {
+  audit,
+  notifyAdmins,
+  notifyUser,
+  claimProyekStatus,
+  DAY_MS,
+  resolveRekeningByLabel,
+} from "../../server/api/helpers";
 import { composeBook } from "../../server/views";
 import { loadAll } from "../../server/api/load";
 import {
@@ -28,19 +31,28 @@ import {
   proyekBuku,
   proyekRiwayat,
   refund as refundTable,
-  rekeningBank as rekeningTable,
   revisi as revisiTable,
   tahapProduksi as tahapTable,
   users as usersTable,
 } from "../../server/schema";
 import { kodeInvoiceJasa, kodeProyek, kodeRefund } from "../../server/codes";
 
-const STAGE_ORDER = ["kurasi", "editing", "layout_cover", "proof_cetak", "isbn", "siap_terbit"] as const;
+const STAGE_ORDER = [
+  "kurasi",
+  "editing",
+  "layout_cover",
+  "proof_cetak",
+  "isbn",
+  "siap_terbit",
+] as const;
 type StageNameRow = (typeof STAGE_ORDER)[number];
 
 const DRAFT_MAX_BYTES = 50 * 1024 * 1024;
 
-async function ensureTahapRows(db: Awaited<ReturnType<typeof getDb>>, proyekId: string): Promise<void> {
+async function ensureTahapRows(
+  db: Awaited<ReturnType<typeof getDb>>,
+  proyekId: string,
+): Promise<void> {
   const existing = await db.select().from(tahapTable).where(eq(tahapTable.proyekId, proyekId));
   if (existing.length > 0) return;
   await db.insert(tahapTable).values(
@@ -54,7 +66,11 @@ async function ensureTahapRows(db: Awaited<ReturnType<typeof getDb>>, proyekId: 
   );
 }
 
-async function uploadFile(prefix: string, file: File, maxBytes: number): Promise<{ key: string; size: number }> {
+async function uploadFile(
+  prefix: string,
+  file: File,
+  maxBytes: number,
+): Promise<{ key: string; size: number }> {
   if (file.size > maxBytes) {
     throw new Error(`Ukuran file maksimal ${Math.round(maxBytes / 1024 / 1024)} MB.`);
   }
@@ -68,179 +84,208 @@ async function uploadFile(prefix: string, file: File, maxBytes: number): Promise
 
 async function getProyekByIdOrKode(db: Awaited<ReturnType<typeof getDb>>, idOrKode: string) {
   const upper = idOrKode.toUpperCase();
-  const [row] = await db
-    .select()
-    .from(proyekBuku)
-    .where(eq(proyekBuku.kode, upper))
-    .limit(1);
+  const [row] = await db.select().from(proyekBuku).where(eq(proyekBuku.kode, upper)).limit(1);
   if (row) return row;
   // fallback: uuid langsung (dipakai seed/internal)
   const [byId] = await db.select().from(proyekBuku).where(eq(proyekBuku.id, idOrKode)).limit(1);
   return byId ?? null;
 }
 
-async function activeTahapFor(db: Awaited<ReturnType<typeof getDb>>, proyekId: string, status: string) {
+async function activeTahapFor(
+  db: Awaited<ReturnType<typeof getDb>>,
+  proyekId: string,
+  status: string,
+) {
   const rows = await db.select().from(tahapTable).where(eq(tahapTable.proyekId, proyekId));
   const target =
-    status === "editing" || status === "layout_cover" || status === "proof_cetak" || status === "isbn"
+    status === "editing" ||
+    status === "layout_cover" ||
+    status === "proof_cetak" ||
+    status === "isbn"
       ? status
       : "kurasi";
   return rows.find((t) => t.tahap === target) ?? null;
 }
 
-async function linkedBook(db: Awaited<ReturnType<typeof getDb>>, proyekId: string) {
+async function linkedBook(
+  db: Awaited<ReturnType<typeof getDb>>,
+  proyekId: string,
+  proyekKode?: string,
+) {
   const [buku] = await db.select().from(bukuToko).where(eq(bukuToko.proyekId, proyekId)).limit(1);
   if (!buku) return null;
   const formats = await db.select().from(formatBuku).where(eq(formatBuku.bukuTokoId, buku.id));
-  return { buku, formats, book: composeBook(buku, formats) };
+  let kode = proyekKode;
+  if (!kode) {
+    const [proyekRow] = await db
+      .select({ kode: proyekBuku.kode })
+      .from(proyekBuku)
+      .where(eq(proyekBuku.id, proyekId))
+      .limit(1);
+    kode = proyekRow?.kode;
+  }
+  return { buku, formats, book: composeBook(buku, formats, { proyekKode: kode ?? null }) };
 }
 
 // ---------- pengajuan baru (wizard penulis) ----------
 
 export const createProjectSubmission = createServerFn({ method: "POST" })
   .validator((input: unknown) => input)
-  .handler(async ({ data }): Promise<{ ok: boolean; message?: string; projectId?: string; code?: string }> => {
-    const user = await requireUser();
-    const db = await getDb();
-    const fd = data as FormData;
+  .handler(
+    async ({
+      data,
+    }): Promise<{ ok: boolean; message?: string; projectId?: string; code?: string }> => {
+      const user = await requireUser();
+      const db = await getDb();
+      const fd = data as FormData;
 
-    const packageName = String(fd.get("packageName") ?? "");
-    const title = String(fd.get("title") ?? "").trim();
-    const category = String(fd.get("category") ?? "Fiksi");
-    const synopsis = String(fd.get("synopsis") ?? "").trim();
-    const targetReader = String(fd.get("targetReader") ?? "").trim();
-    const estimatedPages = Number(fd.get("estimatedPages") ?? 0) || undefined;
-    const estimatedWords = Number(fd.get("estimatedWords") ?? 0) || undefined;
-    const notes = String(fd.get("notes") ?? "").trim();
-    const addOns = JSON.parse(String(fd.get("addOns") ?? "[]")) as string[];
-    const draft = fd.get("draft");
+      const packageName = String(fd.get("packageName") ?? "");
+      const title = String(fd.get("title") ?? "").trim();
+      const penName = String(fd.get("penName") ?? "").trim();
+      const category = String(fd.get("category") ?? "Fiksi");
+      const synopsis = String(fd.get("synopsis") ?? "").trim();
+      const targetReader = String(fd.get("targetReader") ?? "").trim();
+      const estimatedPages = Number(fd.get("estimatedPages") ?? 0) || undefined;
+      const estimatedWords = Number(fd.get("estimatedWords") ?? 0) || undefined;
+      const notes = String(fd.get("notes") ?? "").trim();
+      const addOns = JSON.parse(String(fd.get("addOns") ?? "[]")) as string[];
+      const draft = fd.get("draft");
 
-    if (!title || !synopsis) return { ok: false, message: "Judul dan sinopsis wajib diisi." };
-    if (!(draft instanceof File) || draft.size === 0) {
-      return { ok: false, message: "Lampirkan file naskah (DOCX/PDF, maks 50 MB)." };
-    }
+      if (!title || !synopsis) return { ok: false, message: "Judul dan sinopsis wajib diisi." };
+      if (!(draft instanceof File) || draft.size === 0) {
+        return { ok: false, message: "Lampirkan file naskah (DOCX/PDF, maks 50 MB)." };
+      }
 
-    const settings = await getSettings(db);
-    const paketRows = await db.select().from(paketTable);
-    const pkg = paketRows.find((p) => p.nama === packageName) ?? null;
-    const addonRows = await db.select().from(addonTable);
-    const included = new Set(pkg?.includedAddons ?? []);
-    const billable = addOns.filter((name) => !included.has(name));
-    const addOnSum = addonRows
-      .filter((a) => billable.includes(a.nama))
-      .reduce((s, a) => s + a.harga, 0);
-    const amount = (pkg?.harga ?? 0) + addOnSum;
+      const settings = await getSettings(db);
+      const paketRows = await db.select().from(paketTable);
+      const pkg =
+        paketRows.find((p) => p.aktif && (p.nama === packageName || p.kode === packageName)) ??
+        null;
+      if (!pkg) {
+        return { ok: false, message: "Paket penerbitan tidak ditemukan atau sudah nonaktif." };
+      }
+      const addonRows = await db.select().from(addonTable);
+      const included = new Set(pkg.includedAddons ?? []);
+      const billable = addOns.filter((name) => !included.has(name));
+      const addOnSum = addonRows
+        .filter((a) => a.aktif && billable.includes(a.nama))
+        .reduce((s, a) => s + a.harga, 0);
+      const amount = pkg.harga + addOnSum;
 
-    // Profil penulis dibuat saat pengajuan pertama (docs/06: lazily created).
-    const [existingProfile] = await db
-      .select()
-      .from(profilesTable)
-      .where(eq(profilesTable.userId, user.id))
-      .limit(1);
-    if (!existingProfile) {
-      await db.insert(profilesTable).values({ userId: user.id, namaLengkapKtp: user.nama });
-      await db.update(usersTable).set({ isAuthor: true, role: "penulis" }).where(eq(usersTable.id, user.id));
-    }
+      // Profil penulis dibuat saat pengajuan pertama (docs/06: lazily created).
+      const [existingProfile] = await db
+        .select()
+        .from(profilesTable)
+        .where(eq(profilesTable.userId, user.id))
+        .limit(1);
+      if (!existingProfile) {
+        await db.insert(profilesTable).values({ userId: user.id, namaLengkapKtp: user.nama });
+        await db
+          .update(usersTable)
+          .set({ isAuthor: true, role: "penulis" })
+          .where(eq(usersTable.id, user.id));
+      }
 
-    const now = Date.now();
-    const kode = await kodeProyek(db);
-    const [proyek] = await db
-      .insert(proyekBuku)
-      .values({
-        kode,
+      const now = Date.now();
+      const kode = await kodeProyek(db);
+      const [proyek] = await db
+        .insert(proyekBuku)
+        .values({
+          kode,
+          userId: user.id,
+          paketId: pkg.id,
+          judul: title,
+          penulisTampil: penName || user.nama,
+          kategori: category,
+          sinopsis: synopsis,
+          ...(targetReader ? { targetPembaca: targetReader } : {}),
+          ...(estimatedPages ? { estimasiHalaman: estimatedPages } : {}),
+          ...(estimatedWords ? { jumlahKata: estimatedWords } : {}),
+          status: "draft",
+          royaltiCetak: pkg.royaltiCetak ?? settings.defaultRoyaltyCetak,
+          royaltiDigital: pkg.royaltiDigital ?? settings.defaultRoyaltyDigital,
+          estimasi: `Transfer sebelum ${new Date(now + settings.invoiceExpiryDays * DAY_MS).toISOString().slice(0, 10)} — produksi dimulai setelah transfer terverifikasi.`,
+          kurasiChecklist: [],
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning();
+      if (!proyek) throw new Error("Gagal membuat pengajuan.");
+
+      for (const name of billable) {
+        const a = addonRows.find((row) => row.aktif && row.nama === name);
+        if (a) {
+          await db.insert(proyekAddonTable).values({
+            proyekId: proyek.id,
+            addonId: a.id,
+            hargaSnapshot: a.harga,
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+      }
+
+      const invoiceKode = await kodeInvoiceJasa(db);
+      await db.insert(invoiceTable).values({
+        kode: invoiceKode,
+        tipe: "jasa_penerbitan",
+        proyekId: proyek.id,
         userId: user.id,
-        ...(pkg ? { paketId: pkg.id } : {}),
-        judul: title,
-        penulisTampil: user.nama,
-        kategori: category,
-        sinopsis: synopsis,
-        ...(targetReader ? { targetPembaca: targetReader } : {}),
-        ...(estimatedPages ? { estimasiHalaman: estimatedPages } : {}),
-        ...(estimatedWords ? { jumlahKata: estimatedWords } : {}),
-        status: "draft",
-        royaltiCetak: settings.defaultRoyaltyCetak,
-        royaltiDigital: settings.defaultRoyaltyDigital,
-        estimasi: `Transfer sebelum ${new Date(now + settings.invoiceExpiryDays * DAY_MS).toISOString().slice(0, 10)} — produksi dimulai setelah transfer terverifikasi.`,
-        kurasiChecklist: [],
+        jumlah: amount,
+        status: "menunggu_pembayaran",
+        kadaluarsaAt: now + settings.invoiceExpiryDays * DAY_MS,
         createdAt: now,
         updatedAt: now,
-      })
-      .returning();
-    if (!proyek) throw new Error("Gagal membuat pengajuan.");
+      });
 
-    for (const name of billable) {
-      const a = addonRows.find((row) => row.nama === name);
-      if (a) {
-        await db.insert(proyekAddonTable).values({
-          proyekId: proyek.id,
-          addonId: a.id,
-          hargaSnapshot: a.harga,
-          createdAt: now,
+      await ensureTahapRows(db, proyek.id);
+
+      const uploaded = await uploadFile(`drafts/${kode}`, draft, DRAFT_MAX_BYTES);
+      await db
+        .update(proyekBuku)
+        .set({
+          fileDraftPath: uploaded.key,
+          fileDraftName: draft.name,
+          fileDraftSize: uploaded.size,
           updatedAt: now,
-        });
+        })
+        .where(eq(proyekBuku.id, proyek.id));
+
+      if (notes) {
+        const [kurasiTahap] = await db
+          .select()
+          .from(tahapTable)
+          .where(and(eq(tahapTable.proyekId, proyek.id), eq(tahapTable.tahap, "kurasi")))
+          .limit(1);
+        if (kurasiTahap) {
+          await db.insert(revisiTable).values({
+            tahapId: kurasiTahap.id,
+            pengirim: "penulis",
+            pesan: `Catatan pengajuan: ${notes}`,
+            roundNo: 1,
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
       }
-    }
 
-    const invoiceKode = await kodeInvoiceJasa(db);
-    await db.insert(invoiceTable).values({
-      kode: invoiceKode,
-      tipe: "jasa_penerbitan",
-      proyekId: proyek.id,
-      userId: user.id,
-      jumlah: amount,
-      status: "menunggu_pembayaran",
-      kadaluarsaAt: now + settings.invoiceExpiryDays * DAY_MS,
-      createdAt: now,
-      updatedAt: now,
-    });
+      await notifyAdmins(db, {
+        tipe: "pengajuan",
+        judul: `Pengajuan baru: ${title}`,
+        isi: `${user.nama} mengajukan paket ${packageName} — menunggu pembayaran ${invoiceKode}.`,
+        link: `/admin/proyek/${kode.toLowerCase()}`,
+      });
+      await audit(db, {
+        userId: user.id,
+        aksi: "buat_pengajuan",
+        entitas: "proyek_buku",
+        entitasId: kode,
+        payload: { packageName, addOns: billable, amount },
+      });
 
-    await ensureTahapRows(db, proyek.id);
-
-    const uploaded = await uploadFile(`drafts/${kode}`, draft, DRAFT_MAX_BYTES);
-    await db
-      .update(proyekBuku)
-      .set({
-        fileDraftPath: uploaded.key,
-        fileDraftName: draft.name,
-        fileDraftSize: uploaded.size,
-        updatedAt: now,
-      })
-      .where(eq(proyekBuku.id, proyek.id));
-
-    if (notes) {
-      const [kurasiTahap] = await db
-        .select()
-        .from(tahapTable)
-        .where(and(eq(tahapTable.proyekId, proyek.id), eq(tahapTable.tahap, "kurasi")))
-        .limit(1);
-      if (kurasiTahap) {
-        await db.insert(revisiTable).values({
-          tahapId: kurasiTahap.id,
-          pengirim: "penulis",
-          pesan: `Catatan pengajuan: ${notes}`,
-          roundNo: 1,
-          createdAt: now,
-          updatedAt: now,
-        });
-      }
-    }
-
-    await notifyAdmins(db, {
-      tipe: "pengajuan",
-      judul: `Pengajuan baru: ${title}`,
-      isi: `${user.nama} mengajukan paket ${packageName} — menunggu pembayaran ${invoiceKode}.`,
-      link: `/admin/proyek/${kode.toLowerCase()}`,
-    });
-    await audit(db, {
-      userId: user.id,
-      aksi: "buat_pengajuan",
-      entitas: "proyek_buku",
-      entitasId: kode,
-      payload: { packageName, addOns: billable, amount },
-    });
-
-    return { ok: true, projectId: kode.toLowerCase(), code: kode };
-  });
+      return { ok: true, projectId: kode.toLowerCase(), code: kode };
+    },
+  );
 
 // ---------- draft & pembayaran jasa ----------
 
@@ -256,7 +301,8 @@ export const replaceProjectDraft = createServerFn({ method: "POST" })
       return { ok: false, message: "Lampirkan file naskah." };
     }
     const proyek = await getProyekByIdOrKode(db, projectId);
-    if (!proyek || proyek.userId !== user.id) return { ok: false, message: "Proyek tidak ditemukan." };
+    if (!proyek || proyek.userId !== user.id)
+      return { ok: false, message: "Proyek tidak ditemukan." };
     if (!["draft", "menunggu_verifikasi"].includes(proyek.status)) {
       return { ok: false, message: "Naskah sudah terkunci — gunakan alur revisi." };
     }
@@ -279,7 +325,8 @@ export const cancelProject = createServerFn({ method: "POST" })
     const user = await requireUser();
     const db = await getDb();
     const proyek = await getProyekByIdOrKode(db, data.projectId);
-    if (!proyek || proyek.userId !== user.id) return { ok: false, message: "Proyek tidak ditemukan." };
+    if (!proyek || proyek.userId !== user.id)
+      return { ok: false, message: "Proyek tidak ditemukan." };
     if (proyek.status !== "draft" && proyek.status !== "menunggu_verifikasi") {
       return { ok: false, message: "Pengajuan sudah diproses — tidak dapat dibatalkan." };
     }
@@ -293,7 +340,12 @@ export const cancelProject = createServerFn({ method: "POST" })
     if (inv) {
       await db
         .delete(pembayaranTable)
-        .where(and(eq(pembayaranTable.invoiceId, inv.id), eq(pembayaranTable.status, "menunggu_verifikasi")));
+        .where(
+          and(
+            eq(pembayaranTable.invoiceId, inv.id),
+            eq(pembayaranTable.status, "menunggu_verifikasi"),
+          ),
+        );
       if (inv.status !== "lunas") {
         await db
           .update(invoiceTable)
@@ -303,19 +355,13 @@ export const cancelProject = createServerFn({ method: "POST" })
     }
     await db
       .update(proyekBuku)
-      .set({ estimasi: "Pengajuan dibatalkan sebelum verifikasi pembayaran.", updatedAt: Date.now() })
+      .set({
+        estimasi: "Pengajuan dibatalkan sebelum verifikasi pembayaran.",
+        updatedAt: Date.now(),
+      })
       .where(eq(proyekBuku.id, proyek.id));
     return { ok: true, message: "Pengajuan dibatalkan." };
   });
-
-async function resolveActiveRekening(
-  db: Awaited<ReturnType<typeof getDb>>,
-  targetAccount: string,
-) {
-  const rekeningRows = await db.select().from(rekeningTable).where(eq(rekeningTable.aktif, true));
-  const match = rekeningRows.find((r) => `${r.bankNama} ${r.noRekening}` === targetAccount);
-  return match ?? rekeningRows[0] ?? null;
-}
 
 export const submitProjectPaymentProof = createServerFn({ method: "POST" })
   .validator((input: unknown) => input)
@@ -325,7 +371,8 @@ export const submitProjectPaymentProof = createServerFn({ method: "POST" })
     const fd = data as FormData;
     const projectId = String(fd.get("projectId") ?? "");
     const proyek = await getProyekByIdOrKode(db, projectId);
-    if (!proyek || proyek.userId !== user.id) return { ok: false, message: "Proyek tidak ditemukan." };
+    if (!proyek || proyek.userId !== user.id)
+      return { ok: false, message: "Proyek tidak ditemukan." };
     if (proyek.status !== "draft" && proyek.status !== "menunggu_verifikasi") {
       return { ok: false, message: "Invoice tidak sedang menunggu pembayaran." };
     }
@@ -337,6 +384,12 @@ export const submitProjectPaymentProof = createServerFn({ method: "POST" })
     if (!inv) return { ok: false, message: "Invoice tidak ditemukan." };
     if (inv.status === "void" || inv.status === "lunas") {
       return { ok: false, message: "Invoice sudah tidak aktif." };
+    }
+    if (proyek.status === "draft" && inv.kadaluarsaAt <= Date.now()) {
+      return {
+        ok: false,
+        message: "Batas waktu pembayaran invoice telah habis. Silakan buat pengajuan baru.",
+      };
     }
 
     const file = fd.get("file");
@@ -352,7 +405,7 @@ export const submitProjectPaymentProof = createServerFn({ method: "POST" })
     if (!senderName || !senderBank || !transferDate || nominal <= 0) {
       return { ok: false, message: "Lengkapi data pengirim, tanggal, dan nominal transfer." };
     }
-    const rekening = await resolveActiveRekening(db, targetAccount);
+    const rekening = await resolveRekeningByLabel(db, targetAccount);
     if (!rekening) return { ok: false, message: "Rekening tujuan tidak tersedia." };
 
     const uploaded = await uploadFile(`proofs/jasa/${proyek.kode}`, file, 5 * 1024 * 1024);
@@ -360,7 +413,12 @@ export const submitProjectPaymentProof = createServerFn({ method: "POST" })
 
     await db
       .delete(pembayaranTable)
-      .where(and(eq(pembayaranTable.invoiceId, inv.id), eq(pembayaranTable.status, "menunggu_verifikasi")));
+      .where(
+        and(
+          eq(pembayaranTable.invoiceId, inv.id),
+          eq(pembayaranTable.status, "menunggu_verifikasi"),
+        ),
+      );
     await db.insert(pembayaranTable).values({
       invoiceId: inv.id,
       rekeningBankId: rekening.id,
@@ -400,7 +458,10 @@ export const submitProjectPaymentProof = createServerFn({ method: "POST" })
       entitasId: proyek.kode,
       payload: { nominal, bank: senderBank },
     });
-    return { ok: true, message: "Bukti transfer terkirim — menunggu verifikasi admin (maks. 24 jam)." };
+    return {
+      ok: true,
+      message: "Bukti transfer terkirim — menunggu verifikasi admin (maks. 24 jam).",
+    };
   });
 
 export const submitScopeInvoiceProof = createServerFn({ method: "POST" })
@@ -412,15 +473,20 @@ export const submitScopeInvoiceProof = createServerFn({ method: "POST" })
     const projectId = String(fd.get("projectId") ?? "");
     const invoiceCode = String(fd.get("invoiceCode") ?? "");
     const proyek = await getProyekByIdOrKode(db, projectId);
-    if (!proyek || proyek.userId !== user.id) return { ok: false, message: "Proyek tidak ditemukan." };
+    if (!proyek || proyek.userId !== user.id)
+      return { ok: false, message: "Proyek tidak ditemukan." };
     const [inv] = await db
       .select()
       .from(invoiceTable)
       .where(and(eq(invoiceTable.kode, invoiceCode), eq(invoiceTable.tipe, "jasa_scope")))
       .limit(1);
-    if (!inv || inv.proyekId !== proyek.id) return { ok: false, message: "Invoice tambahan tidak ditemukan." };
+    if (!inv || inv.proyekId !== proyek.id)
+      return { ok: false, message: "Invoice tambahan tidak ditemukan." };
     if (inv.status !== "menunggu_pembayaran") {
       return { ok: false, message: "Invoice tambahan tidak sedang menunggu pembayaran." };
+    }
+    if (inv.kadaluarsaAt <= Date.now()) {
+      return { ok: false, message: "Batas waktu pembayaran invoice tambahan telah habis." };
     }
 
     const file = fd.get("file");
@@ -436,14 +502,19 @@ export const submitScopeInvoiceProof = createServerFn({ method: "POST" })
     if (!senderName || !senderBank || !transferDate || nominal <= 0) {
       return { ok: false, message: "Lengkapi data pengirim, tanggal, dan nominal transfer." };
     }
-    const rekening = await resolveActiveRekening(db, targetAccount);
+    const rekening = await resolveRekeningByLabel(db, targetAccount);
     if (!rekening) return { ok: false, message: "Rekening tujuan tidak tersedia." };
 
     const uploaded = await uploadFile(`proofs/scope/${proyek.kode}`, file, 5 * 1024 * 1024);
     const now = Date.now();
     await db
       .delete(pembayaranTable)
-      .where(and(eq(pembayaranTable.invoiceId, inv.id), eq(pembayaranTable.status, "menunggu_verifikasi")));
+      .where(
+        and(
+          eq(pembayaranTable.invoiceId, inv.id),
+          eq(pembayaranTable.status, "menunggu_verifikasi"),
+        ),
+      );
     await db.insert(pembayaranTable).values({
       invoiceId: inv.id,
       rekeningBankId: rekening.id,
@@ -474,7 +545,8 @@ export const approveProjectStage = createServerFn({ method: "POST" })
     const user = await requireUser();
     const db = await getDb();
     const proyek = await getProyekByIdOrKode(db, data.projectId);
-    if (!proyek || proyek.userId !== user.id) return { ok: false, message: "Proyek tidak ditemukan." };
+    if (!proyek || proyek.userId !== user.id)
+      return { ok: false, message: "Proyek tidak ditemukan." };
 
     const nextMap: Partial<Record<string, string>> = {
       editing: "layout_cover",
@@ -504,7 +576,8 @@ export const approveProjectStage = createServerFn({ method: "POST" })
         : `${stageLabel} round ${tahap.roundNo} disetujui penulis.`;
 
     const estimasiMap: Record<string, string> = {
-      layout_cover: "Tim produksi mulai mengerjakan layout interior & alternatif cover (SLA 10 hari).",
+      layout_cover:
+        "Tim produksi mulai mengerjakan layout interior & alternatif cover (SLA 10 hari).",
       proof_cetak: "Tim produksi menyusun proof cetak final (SLA 5 hari).",
       isbn: "File siap-cetak terkunci sebagai file produksi POD. Pengajuan e-ISBN ke Perpusnas dimulai (estimasi 2–4 minggu).",
     };
@@ -587,7 +660,11 @@ export const approveProjectStage = createServerFn({ method: "POST" })
         }
       } else {
         const baseSlug = slugify(proyek.judul) || proyek.kode.toLowerCase();
-        const taken = await db.select({ id: bukuToko.id }).from(bukuToko).where(eq(bukuToko.slug, baseSlug)).limit(1);
+        const taken = await db
+          .select({ id: bukuToko.id })
+          .from(bukuToko)
+          .where(eq(bukuToko.slug, baseSlug))
+          .limit(1);
         slug = taken.length > 0 ? `${baseSlug}-${proyek.kode.slice(-3)}` : baseSlug;
         const [buku] = await db
           .insert(bukuToko)
@@ -618,7 +695,7 @@ export const approveProjectStage = createServerFn({ method: "POST" })
               harga: 0,
               beratGram: 320,
               isbn: "",
-              fileMasterPath: proyek.printReadyName ?? "",
+              fileMasterPath: proyek.printReadyPath ?? proyek.printReadyName ?? "",
               aktif: false,
             },
             { bukuTokoId: buku.id, format: "PDF", harga: 0, isbn: "", aktif: false },
@@ -679,7 +756,8 @@ export const requestProjectRevision = createServerFn({ method: "POST" })
     const text = String(fd.get("text") ?? "").trim();
     const file = fd.get("file");
     const proyek = await getProyekByIdOrKode(db, projectId);
-    if (!proyek || proyek.userId !== user.id) return { ok: false, message: "Proyek tidak ditemukan." };
+    if (!proyek || proyek.userId !== user.id)
+      return { ok: false, message: "Proyek tidak ditemukan." };
     const tahap = await activeTahapFor(db, proyek.id, proyek.status);
     if (!tahap || tahap.status !== "menunggu_approval") {
       return { ok: false, message: "Tidak ada hasil tahap yang menunggu peninjauan." };
@@ -750,7 +828,8 @@ export const addThreadMessage = createServerFn({ method: "POST" })
     const proyek = await getProyekByIdOrKode(db, projectId);
     if (!proyek) return { ok: false, message: "Proyek tidak ditemukan." };
     const isAdmin = user.isAdmin;
-    if (!isAdmin && proyek.userId !== user.id) return { ok: false, message: "Proyek tidak ditemukan." };
+    if (!isAdmin && proyek.userId !== user.id)
+      return { ok: false, message: "Proyek tidak ditemukan." };
     if (!text) return { ok: false, message: "Pesan kosong." };
     const tahap = await activeTahapFor(db, proyek.id, proyek.status);
     if (!tahap) return { ok: false, message: "Tahap aktif tidak ditemukan." };
@@ -800,6 +879,7 @@ export const updateAuthorProfile = createServerFn({ method: "POST" })
       .object({
         namaLengkapKtp: z.string(),
         nik: z.string(),
+        phone: z.string().trim().max(20).optional(),
         alamat: z.string(),
         shippingAddress: z.object({
           full: z.string(),
@@ -816,6 +896,7 @@ export const updateAuthorProfile = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<{ ok: boolean; message: string }> => {
     const user = await requireUser();
     const db = await getDb();
+    const now = Date.now();
     const [existing] = await db
       .select()
       .from(profilesTable)
@@ -839,13 +920,22 @@ export const updateAuthorProfile = createServerFn({ method: "POST" })
       pendingReviewNote: bankChanged
         ? "Perubahan rekening menunggu verifikasi admin sebelum payout."
         : (existing?.pendingReviewNote ?? null),
-      updatedAt: Date.now(),
+      updatedAt: now,
     };
     if (existing) {
       await db.update(profilesTable).set(values).where(eq(profilesTable.userId, user.id));
     } else {
       await db.insert(profilesTable).values({ userId: user.id, ...values });
-      await db.update(usersTable).set({ isAuthor: true, role: "penulis" }).where(eq(usersTable.id, user.id));
+      await db
+        .update(usersTable)
+        .set({ isAuthor: true, role: "penulis", updatedAt: now })
+        .where(eq(usersTable.id, user.id));
+    }
+    if (data.phone !== undefined) {
+      await db
+        .update(usersTable)
+        .set({ phone: data.phone || null, updatedAt: now })
+        .where(eq(usersTable.id, user.id));
     }
     return {
       ok: true,
@@ -928,7 +1018,12 @@ export const approveKurasi = createServerFn({ method: "POST" })
       isi: "Produksi dimulai dari tahap Editing (SLA 14 hari kerja).",
       link: `/penulis/proyek/${proyek.kode.toLowerCase()}`,
     });
-    await audit(db, { userId: admin.id, aksi: "approve_kurasi", entitas: "proyek_buku", entitasId: proyek.kode });
+    await audit(db, {
+      userId: admin.id,
+      aksi: "approve_kurasi",
+      entitas: "proyek_buku",
+      entitasId: proyek.kode,
+    });
     return { ok: true, message: "Naskah diterima — produksi dimulai." };
   });
 
@@ -1004,6 +1099,7 @@ export const uploadStageResult = createServerFn({ method: "POST" })
     const projectId = String(fd.get("projectId") ?? "");
     const adminNote = String(fd.get("adminNote") ?? "").trim();
     const file = fd.get("file");
+    const coverBFile = fd.get("coverBFile");
     const coverOptionsRaw = String(fd.get("coverOptions") ?? "[]");
 
     const proyek = await getProyekByIdOrKode(db, projectId);
@@ -1026,9 +1122,56 @@ export const uploadStageResult = createServerFn({ method: "POST" })
     }
     if (!fileName) return { ok: false, message: "Lampirkan file hasil tahap atau isi nama file." };
 
-    let coverOptions: { id: string; label: string; fileName: string; size: number; note?: string }[] = [];
+    let coverBUploaded: { key: string; name: string; size: number } | null = null;
+    if (coverBFile instanceof File && coverBFile.size > 0) {
+      const uploadedB = await uploadFile(
+        `stage-outputs/${proyek.kode}`,
+        coverBFile,
+        DRAFT_MAX_BYTES,
+      );
+      coverBUploaded = { key: uploadedB.key, name: coverBFile.name, size: uploadedB.size };
+    }
+
+    let coverOptions: {
+      id: string;
+      label: string;
+      fileName: string;
+      fileKey?: string;
+      size: number;
+      note?: string;
+    }[] = [];
     try {
-      coverOptions = JSON.parse(coverOptionsRaw) as typeof coverOptions;
+      const parsed = JSON.parse(coverOptionsRaw) as Array<{
+        id?: string;
+        label?: string;
+        fileName?: string;
+        size?: number | string;
+        note?: string;
+      }>;
+      if (Array.isArray(parsed)) {
+        coverOptions = parsed.map((opt) => {
+          const isCoverA = opt.id === "cover-a";
+          const isCoverB = opt.id === "cover-b";
+          const resolvedKey = isCoverA
+            ? (fileKey ?? undefined)
+            : isCoverB
+              ? coverBUploaded?.key
+              : undefined;
+          const resolvedSize = isCoverA
+            ? (fileSize ?? (Number(opt.size) || 0))
+            : isCoverB
+              ? (coverBUploaded?.size ?? (Number(opt.size) || 0))
+              : Number(opt.size) || 0;
+          return {
+            id: String(opt.id ?? ""),
+            label: String(opt.label ?? ""),
+            fileName: isCoverB && coverBUploaded ? coverBUploaded.name : String(opt.fileName ?? ""),
+            ...(resolvedKey ? { fileKey: resolvedKey } : {}),
+            size: resolvedSize,
+            ...(opt.note ? { note: String(opt.note) } : {}),
+          };
+        });
+      }
     } catch {
       coverOptions = [];
     }
@@ -1070,12 +1213,14 @@ export const uploadStageResult = createServerFn({ method: "POST" })
 
 export const createScopeChangeInvoice = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
-    z.object({
-      projectId: z.string(),
-      targetStage: z.enum(["editing", "layout_cover", "proof_cetak"]),
-      description: z.string(),
-      amount: z.number(),
-    }).parse(input),
+    z
+      .object({
+        projectId: z.string(),
+        targetStage: z.enum(["editing", "layout_cover", "proof_cetak"]),
+        description: z.string(),
+        amount: z.number(),
+      })
+      .parse(input),
   )
   .handler(async ({ data }): Promise<{ ok: boolean; message: string }> => {
     await requireAdmin();
@@ -1120,20 +1265,26 @@ export const createScopeChangeInvoice = createServerFn({ method: "POST" })
 
 export const updateIsbnRecord = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
-    z.object({
-      projectCode: z.string(),
-      isbnCetak: z.string().optional(),
-      isbnDigital: z.string().optional(),
-      depositEksemplar: z.boolean().optional(),
-      haki: z.boolean().optional(),
-    }).parse(input),
+    z
+      .object({
+        projectCode: z.string(),
+        isbnCetak: z.string().optional(),
+        isbnDigital: z.string().optional(),
+        depositEksemplar: z.boolean().optional(),
+        haki: z.boolean().optional(),
+      })
+      .parse(input),
   )
   .handler(async ({ data }): Promise<{ ok: boolean; message: string }> => {
     await requireAdmin();
     const db = await getDb();
     const proyek = await getProyekByIdOrKode(db, data.projectCode);
     if (!proyek) return { ok: false, message: "Proyek tidak ditemukan." };
-    const [isbn] = await db.select().from(isbnTable).where(eq(isbnTable.proyekId, proyek.id)).limit(1);
+    const [isbn] = await db
+      .select()
+      .from(isbnTable)
+      .where(eq(isbnTable.proyekId, proyek.id))
+      .limit(1);
     if (!isbn) return { ok: false, message: "Data ISBN tidak ditemukan." };
     const patch: Record<string, unknown> = { updatedAt: Date.now() };
     if (data.isbnCetak !== undefined) patch["isbnCetak"] = data.isbnCetak.trim();
@@ -1204,7 +1355,11 @@ export const ensurePrepublishListing = createServerFn({ method: "POST" })
     }
 
     const baseSlug = slugify(proyek.judul) || proyek.kode.toLowerCase();
-    const taken = await db.select({ id: bukuToko.id }).from(bukuToko).where(eq(bukuToko.slug, baseSlug)).limit(1);
+    const taken = await db
+      .select({ id: bukuToko.id })
+      .from(bukuToko)
+      .where(eq(bukuToko.slug, baseSlug))
+      .limit(1);
     const slug = taken.length > 0 ? `${baseSlug}-${proyek.kode.slice(-3)}` : baseSlug;
     const [buku] = await db
       .insert(bukuToko)
@@ -1235,7 +1390,7 @@ export const ensurePrepublishListing = createServerFn({ method: "POST" })
         harga: 0,
         beratGram: 320,
         isbn: "",
-        fileMasterPath: proyek.printReadyName ?? "",
+        fileMasterPath: proyek.printReadyPath ?? proyek.printReadyName ?? "",
         aktif: false,
       },
       { bukuTokoId: buku.id, format: "PDF", harga: 0, isbn: "", aktif: false },
@@ -1255,7 +1410,11 @@ export const markIsbnSubmitted = createServerFn({ method: "POST" })
     const db = await getDb();
     const proyek = await getProyekByIdOrKode(db, data.projectCode);
     if (!proyek) return { ok: false, message: "Proyek tidak ditemukan." };
-    const [isbn] = await db.select().from(isbnTable).where(eq(isbnTable.proyekId, proyek.id)).limit(1);
+    const [isbn] = await db
+      .select()
+      .from(isbnTable)
+      .where(eq(isbnTable.proyekId, proyek.id))
+      .limit(1);
     if (!isbn) return { ok: false, message: "Data ISBN tidak ditemukan." };
     const settings = await getSettings(db);
     const linked = await linkedBook(db, proyek.id);
@@ -1289,12 +1448,19 @@ export const markIsbnIssuedAndReady = createServerFn({ method: "POST" })
     const db = await getDb();
     const proyek = await getProyekByIdOrKode(db, data.projectCode);
     if (!proyek) return { ok: false, message: "Proyek tidak ditemukan." };
-    const [isbn] = await db.select().from(isbnTable).where(eq(isbnTable.proyekId, proyek.id)).limit(1);
+    const [isbn] = await db
+      .select()
+      .from(isbnTable)
+      .where(eq(isbnTable.proyekId, proyek.id))
+      .limit(1);
     if (!isbn) return { ok: false, message: "Data ISBN tidak ditemukan." };
     const isbnCetak = isbn.isbnCetak?.trim() ?? "";
     const isbnDigital = isbn.isbnDigital?.trim() ?? "";
     if (!isbnCetak && !isbnDigital) {
-      return { ok: false, message: "Isi minimal satu nomor ISBN (cetak atau digital) sebelum menandai terbit." };
+      return {
+        ok: false,
+        message: "Isi minimal satu nomor ISBN (cetak atau digital) sebelum menandai terbit.",
+      };
     }
     const now = Date.now();
     await db
@@ -1306,7 +1472,8 @@ export const markIsbnIssuedAndReady = createServerFn({ method: "POST" })
     await db
       .update(proyekBuku)
       .set({
-        estimasi: "ISBN terbit — admin menyiapkan harga, rate royalti, listing toko, dan eksemplar penulis.",
+        estimasi:
+          "ISBN terbit — admin menyiapkan harga, rate royalti, listing toko, dan eksemplar penulis.",
         updatedAt: now,
       })
       .where(eq(proyekBuku.id, proyek.id));
@@ -1344,7 +1511,11 @@ export const markIsbnIssuedAndReady = createServerFn({ method: "POST" })
       isi: `Cetak: ${isbnCetak || "—"} · Digital: ${isbnDigital || "—"}. Buku memasuki tahap Siap Terbit.`,
       link: `/penulis/proyek/${proyek.kode.toLowerCase()}`,
     });
-    await audit(db, { userId: admin.id, aksi: "isbn_terbit", entitas: "proyek_buku", entitasId: proyek.kode });
+    await audit(db, {
+      userId: admin.id,
+      aksi: "isbn_terbit",
+      entitas: "proyek_buku",
+      entitasId: proyek.kode,
+    });
     return { ok: true, message: "ISBN tercatat dan proyek maju ke tahap Siap Terbit." };
   });
-

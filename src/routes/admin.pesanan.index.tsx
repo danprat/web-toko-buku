@@ -12,6 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { orderStatusLabel, type OrderStatus } from "@/lib/admin-data";
+import { downloadBerkas } from "@/lib/download-berkas";
 import { formatDate, formatRupiah } from "@/lib/publishing-data";
 import { useAppStore } from "@/lib/store/app-store";
 
@@ -65,8 +66,10 @@ function AdminOrdersPage() {
         .filter((item) => item.jenis === "fisik" && !item.refunded)
         .map((item) => {
           const book = state.books.find((b) => b.slug === item.slug);
-          const printFile = book?.formats.find((f) => f.name === "Cetak")?.masterFile;
-          return { order, item, printFile };
+          const printFmt = book?.formats.find((f) => f.name === "Cetak");
+          const printFile = printFmt?.masterFile;
+          const printFileKey = printFmt?.masterFileKey ?? printFile;
+          return { order, item, printFile, printFileKey };
         }),
     );
 
@@ -231,14 +234,22 @@ function AdminOrdersPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {podWorklist.map(({ order, item, printFile }) => (
+                  {podWorklist.map(({ order, item, printFile, printFileKey }) => (
                     <tr key={item.id} className="hover:bg-surface/60">
                       <td className="px-4 py-3">
                         <Checkbox
                           checked={Boolean(item.printed)}
                           aria-label={`Tandai ${item.title} dicetak`}
-                          onCheckedChange={(checked) => {
-                            toggleOrderItemPrinted(order.code, item.id, checked === true);
+                          onCheckedChange={async (checked) => {
+                            const res = await toggleOrderItemPrinted(
+                              order.code,
+                              item.id,
+                              checked === true,
+                            );
+                            if (!res.ok) {
+                              toast.error(res.message);
+                              return;
+                            }
                             toast.success(
                               checked
                                 ? `${item.title} ditandai sedang/sudah dicetak`
@@ -263,11 +274,7 @@ function AdminOrdersPage() {
                             size="sm"
                             variant="outline"
                             className="h-8 text-xs"
-                            onClick={() =>
-                              toast.success("Unduhan file produksi POD dimulai", {
-                                description: printFile,
-                              })
-                            }
+                            onClick={() => void downloadBerkas(printFileKey, printFile)}
                           >
                             <Download className="size-3.5" aria-hidden="true" /> {printFile}
                           </Button>

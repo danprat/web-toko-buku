@@ -15,6 +15,12 @@ export const markNotificationRead = createServerFn({ method: "POST" })
     await db
       .update(notifikasi)
       .set({ dibacaAt: Date.now(), updatedAt: Date.now() })
-      .where(and(eq(notifikasi.id, data.id), eq(notifikasi.userId, user.id), isNull(notifikasi.dibacaAt)));
+      .where(
+        and(
+          eq(notifikasi.id, data.id),
+          eq(notifikasi.userId, user.id),
+          isNull(notifikasi.dibacaAt),
+        ),
+      );
     return { ok: true };
   });

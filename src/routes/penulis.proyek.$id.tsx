@@ -6,7 +6,6 @@ import {
   BookUp,
   Check,
   CircleHelp,
-  Copy,
   Download,
   ExternalLink,
   FileText,
@@ -18,6 +17,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { AuthorShell } from "@/components/author-shell";
+import { MetodePembayaran } from "@/components/metode-pembayaran";
 import { StatusBadge } from "@/components/status-badge";
 import { ThreadRevisi } from "@/components/thread-revisi";
 import { TimelineTahap } from "@/components/timeline-tahap";
@@ -47,6 +47,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { projectStatusLabel } from "@/lib/author-data";
+import { downloadBerkas } from "@/lib/download-berkas";
 import { formatDate, formatRupiah } from "@/lib/publishing-data";
 import { useAppStore } from "@/lib/store/app-store";
 import { cn } from "@/lib/utils";
@@ -96,7 +97,6 @@ function ProjectDetailPage() {
   const [revisiFile, setRevisiFile] = useState<File | null>(null);
   const [chosenCoverId, setChosenCoverId] = useState("");
   const [proofChecks, setProofChecks] = useState<boolean[]>([false, false, false]);
-  const [copied, setCopied] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
   const draftReplaceInput = useRef<HTMLInputElement>(null);
 
@@ -129,7 +129,6 @@ function ProjectDetailPage() {
   const awaitingApproval =
     inProduction && project.stageStatus === "menunggu_approval" && Boolean(project.activeResult);
   const activeResult = project.activeResult;
-  const activeBankAccounts = state.settings.bankAccounts.filter((b) => b.active);
   const isbnRecord = state.isbnRecords.find((r) => r.projectCode === project.code);
   const prepubSlug = project.slug ?? isbnRecord?.productSlug;
 
@@ -139,18 +138,11 @@ function ProjectDetailPage() {
   const canApproveNow =
     (!hasCoverOptions || Boolean(chosenCoverId)) && (!isProofStage || proofChecks.every(Boolean));
 
-  const copyValue = async (value: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(value.replace(/\s/g, ""));
-      setCopied(value);
-      toast.success(`${label} tersalin`);
-    } catch {
-      toast.error("Gagal menyalin");
-    }
-  };
-
   const handleApprove = async () => {
-    const result = await approveProjectStage(project.id, hasCoverOptions ? { chosenCoverId } : undefined);
+    const result = await approveProjectStage(
+      project.id,
+      hasCoverOptions ? { chosenCoverId } : undefined,
+    );
     if (!result.ok) {
       toast.error("Gagal menyetujui tahap", { description: result.message });
       return;
@@ -162,7 +154,15 @@ function ProjectDetailPage() {
 
   const handleSubmitRevisi = async () => {
     if (!revisiText.trim()) return;
-    await requestProjectRevision(project.id, revisiText.trim(), revisiFile ?? undefined);
+    const res = await requestProjectRevision(
+      project.id,
+      revisiText.trim(),
+      revisiFile ?? undefined,
+    );
+    if (!res.ok) {
+      toast.error("Gagal mengirim revisi", { description: res.message });
+      return;
+    }
     setRevisiOpen(false);
     setRevisiText("");
     setRevisiFile(null);
@@ -172,16 +172,16 @@ function ProjectDetailPage() {
     });
   };
 
-  const onReplaceDraftFile = (file: File) => {
+  const onReplaceDraftFile = async (file: File) => {
     if (!/\.(docx|pdf)$/i.test(file.name)) {
       toast.error("Format harus DOCX atau PDF.");
       return;
     }
-    const size =
-      file.size >= 1024 * 1024
-        ? `${(file.size / (1024 * 1024)).toFixed(1).replace(".", ",")} MB`
-        : `${Math.max(1, Math.round(file.size / 1024))} KB`;
-    void replaceProjectDraft(project.id, file);
+    const res = await replaceProjectDraft(project.id, file);
+    if (!res.ok) {
+      toast.error("Gagal mengganti file draft", { description: res.message });
+      return;
+    }
     toast.success("File draft diperbarui", { description: file.name });
   };
 
@@ -261,8 +261,12 @@ function ProjectDetailPage() {
                   variant="ghost"
                   size="sm"
                   className="h-9 text-danger hover:bg-danger/10 hover:text-danger"
-                  onClick={() => {
-                    cancelProject(project.id);
+                  onClick={async () => {
+                    const res = await cancelProject(project.id);
+                    if (!res.ok) {
+                      toast.error(res.message);
+                      return;
+                    }
                     toast.info("Pengajuan dibatalkan.");
                   }}
                 >
@@ -280,36 +284,7 @@ function ProjectDetailPage() {
                 </span>
                 . Produksi dimulai setelah verifikasi.
               </p>
-              <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-                {activeBankAccounts.map((account) => (
-                  <li
-                    key={account.id}
-                    className="flex items-center justify-between gap-2 border border-border bg-surface p-3.5"
-                  >
-                    <div>
-                      <p className="text-xs font-semibold uppercase text-muted-foreground">
-                        {account.bank}
-                      </p>
-                      <p className="mt-1 text-lg font-semibold tabular-nums">{account.number}</p>
-                      <p className="text-xs text-muted-foreground">a.n. {account.holder}</p>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-9 shrink-0"
-                      onClick={() => copyValue(account.number, `Rekening ${account.bank}`)}
-                    >
-                      {copied === account.number ? (
-                        <Check aria-hidden="true" />
-                      ) : (
-                        <Copy aria-hidden="true" />
-                      )}
-                      {copied === account.number ? "Tersalin" : "Salin"}
-                    </Button>
-                  </li>
-                ))}
-              </ul>
+              <MetodePembayaran className="mt-4" />
             </div>
 
             <UploadBukti
@@ -437,7 +412,10 @@ function ProjectDetailPage() {
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
               File siap-cetak terkunci ({project.printReadyFile ?? "file proof final"}). Status
               pengajuan Perpusnas:{" "}
-              <StatusBadge status={isbnRecord?.status ?? "Belum diajukan"} className="ml-1" />
+              <StatusBadge
+                status={project.isbnStatus ?? isbnRecord?.status ?? "Belum diajukan"}
+                className="ml-1"
+              />
             </p>
             {(project.isbnCetak || project.isbnDigital) && (
               <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
@@ -552,8 +530,8 @@ function ProjectDetailPage() {
                 title={`Upload bukti transfer ${inv.code}`}
                 reference={inv.code}
                 onSubmitProof={(payload, file) =>
-                      submitScopeInvoiceProof(project.id, inv.code, payload, file)
-                    }
+                  submitScopeInvoiceProof(project.id, inv.code, payload, file)
+                }
               />
             )}
           </section>
@@ -578,9 +556,7 @@ function ProjectDetailPage() {
               <Button
                 variant="outline"
                 className="h-11 shrink-0"
-                onClick={() =>
-                  toast.success("Unduhan dimulai", { description: activeResult.fileName })
-                }
+                onClick={() => void downloadBerkas(activeResult.fileKey, activeResult.fileName)}
               >
                 <Download aria-hidden="true" /> Unduh
               </Button>
@@ -598,26 +574,43 @@ function ProjectDetailPage() {
                   {activeResult.coverOptions.map((opt) => {
                     const selected = chosenCoverId === opt.id;
                     return (
-                      <button
+                      <div
                         key={opt.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        onClick={() => setChosenCoverId(opt.id)}
                         className={cn(
-                          "border p-4 text-left transition-colors",
+                          "flex flex-col justify-between border p-4 transition-colors",
                           selected
                             ? "border-primary bg-primary/5"
                             : "border-border hover:border-primary/40",
                         )}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold">{opt.label}</span>
-                          <span className="text-xs text-muted-foreground">{opt.size}</span>
-                        </div>
-                        <p className="mt-1 text-xs text-muted-foreground">{opt.fileName}</p>
-                        {opt.note && <p className="mt-2 text-xs text-foreground">{opt.note}</p>}
-                      </button>
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          onClick={() => setChosenCoverId(opt.id)}
+                          className="w-full text-left"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold">{opt.label}</span>
+                            <span className="text-xs text-muted-foreground">{opt.size}</span>
+                          </div>
+                          <p className="mt-1 text-xs text-muted-foreground">{opt.fileName}</p>
+                          {opt.note && <p className="mt-2 text-xs text-foreground">{opt.note}</p>}
+                        </button>
+                        {opt.fileKey && (
+                          <div className="mt-3 pt-2 border-t border-border/60">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-8 text-xs"
+                              onClick={() => void downloadBerkas(opt.fileKey, opt.fileName)}
+                            >
+                              <Download className="size-3.5" aria-hidden="true" /> Unduh {opt.label}
+                            </Button>
+                          </div>
+                        )}
+                      </div>
                     );
                   })}
                 </div>
@@ -681,7 +674,9 @@ function ProjectDetailPage() {
                   </AlertDialogHeader>
                   <AlertDialogFooter>
                     <AlertDialogCancel>Periksa lagi</AlertDialogCancel>
-                    <AlertDialogAction onClick={() => void handleApprove()}>Ya, setuju</AlertDialogAction>
+                    <AlertDialogAction onClick={() => void handleApprove()}>
+                      Ya, setuju
+                    </AlertDialogAction>
                   </AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>
@@ -797,9 +792,7 @@ function ProjectDetailPage() {
                       variant="outline"
                       size="sm"
                       className="mt-3 h-9"
-                      onClick={() =>
-                        toast.success("Unduhan dimulai", { description: entry.resultFile })
-                      }
+                      onClick={() => void downloadBerkas(entry.resultFileKey, entry.resultFile)}
                     >
                       <Download aria-hidden="true" /> {entry.resultFile}
                     </Button>

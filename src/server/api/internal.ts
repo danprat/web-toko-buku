@@ -1,7 +1,13 @@
 // Helper komposisi internal (server-side) — dipakai modul RPC di state.ts.
 // BUKAN untuk diimpor client: hanya berisi fungsi biasa.
 
-import type { AdminOrder, IsbnRecord, PayoutRecord, RefundRecord, VerificationItem } from "@/lib/admin-data";
+import type {
+  AdminOrder,
+  IsbnRecord,
+  PayoutRecord,
+  RefundRecord,
+  VerificationItem,
+} from "@/lib/admin-data";
 import type { AppNotification } from "@/lib/domain/enums";
 import type { AuthorProfile, AuthorProject, RoyaltyLedgerEntry } from "@/lib/author-data";
 import type { DigitalLicense } from "@/lib/publishing-data";
@@ -18,6 +24,7 @@ import {
   composeRefund,
   composeVerification,
 } from "../views";
+import { formatRekeningLabel } from "./helpers";
 import { loadAllFrom, type AllRows } from "./load";
 
 type OrderRow = AllRows["pesananRows"][number];
@@ -77,7 +84,7 @@ export function composeOrdersFrom(
     const latestRekening = bayarRows[0]
       ? rows.rekeningRows.find((r) => r.id === bayarRows[0]!.rekeningBankId)
       : undefined;
-    const rekeningLabel = latestRekening ? `${latestRekening.bankNama} ${latestRekening.noRekening}` : null;
+    const rekeningLabel = latestRekening ? formatRekeningLabel(latestRekening) : null;
     results.push(
       composeOrder({
         pesanan,
@@ -90,8 +97,12 @@ export function composeOrdersFrom(
         rejectCount: ditolak.length,
         lastRejectReason: ditolak[0]?.catatanAdmin ?? null,
         refunds: (refundByPesanan.get(pesanan.id) ?? []).sort((a, b) => a.createdAt - b.createdAt),
-        replacements: (pengirimanByPesanan.get(pesanan.id) ?? []).sort((a, b) => a.createdAt - b.createdAt),
-        komplains: (komplainByPesanan.get(pesanan.id) ?? []).sort((a, b) => a.createdAt - b.createdAt),
+        replacements: (pengirimanByPesanan.get(pesanan.id) ?? []).sort(
+          (a, b) => a.createdAt - b.createdAt,
+        ),
+        komplains: (komplainByPesanan.get(pesanan.id) ?? []).sort(
+          (a, b) => a.createdAt - b.createdAt,
+        ),
         proyekKodeById,
       }),
     );
@@ -135,7 +146,9 @@ export function composeProjectsFrom(
   const profileByUser = new Map(rows.profileRows.map((p) => [p.userId, p]));
   const paketById = new Map(rows.paketRows.map((p) => [p.id, p]));
   const addonById = new Map(rows.addonRows.map((a) => [a.id, a]));
-  const bukuByProyek = new Map(rows.bukuRows.filter((b) => b.proyekId).map((b) => [b.proyekId!, b]));
+  const bukuByProyek = new Map(
+    rows.bukuRows.filter((b) => b.proyekId).map((b) => [b.proyekId!, b]),
+  );
   const isbnByProyek = new Map(rows.isbnRows.map((i) => [i.proyekId, i]));
   const proyekById = new Map(rows.proyekRows.map((p) => [p.id, p]));
   const jasaInvoiceByProyek = new Map<string, InvoiceRow>();
@@ -229,9 +242,9 @@ export function composeVerificationsFrom(rows: AllRows): VerificationItem[] {
     ).length;
     const pihak =
       inv.tipe === "order"
-        ? (pesananById.get(inv.pesananId ?? "")?.userId
-            ? (userById.get(pesananById.get(inv.pesananId ?? "")!.userId)?.nama ?? "")
-            : "")
+        ? pesananById.get(inv.pesananId ?? "")?.userId
+          ? (userById.get(pesananById.get(inv.pesananId ?? "")!.userId)?.nama ?? "")
+          : ""
         : (userById.get(inv.userId)?.nama ?? "");
     const reference =
       inv.tipe === "order"
@@ -245,7 +258,7 @@ export function composeVerificationsFrom(rows: AllRows): VerificationItem[] {
         rejectCount,
         pihak,
         reference,
-        rekeningLabel: rekening ? `${rekening.bankNama} ${rekening.noRekening}` : "",
+        rekeningLabel: rekening ? formatRekeningLabel(rekening) : "",
       }),
     );
   }
@@ -264,11 +277,13 @@ export function composeLedgerFrom(
       if (!writer) return false;
       return filter ? filter(l, writer.nama) : true;
     })
-    .map((l) =>
-      composeLedger(l, userById.get(l.userId)?.nama ?? "", payoutKodeById),
-    )
+    .map((l) => composeLedger(l, userById.get(l.userId)?.nama ?? "", payoutKodeById))
     .sort((a, b) => {
-      if (a.createdAtMs !== undefined && b.createdAtMs !== undefined && a.createdAtMs !== b.createdAtMs) {
+      if (
+        a.createdAtMs !== undefined &&
+        b.createdAtMs !== undefined &&
+        a.createdAtMs !== b.createdAtMs
+      ) {
         return a.createdAtMs - b.createdAtMs;
       }
       const byDate = a.date.localeCompare(b.date);
@@ -323,12 +338,14 @@ function jasaRekeningLabelFor(rows: AllRows, invoice: InvoiceRow | null): string
     .sort((a, b) => b.createdAt - a.createdAt)[0];
   if (!latest) return null;
   const rekening = rows.rekeningRows.find((r) => r.id === latest.rekeningBankId);
-  return rekening ? `${rekening.bankNama} ${rekening.noRekening}` : null;
+  return rekening ? formatRekeningLabel(rekening) : null;
 }
 
 export function composeIsbnFrom(rows: AllRows): IsbnRecord[] {
   const proyekById = new Map(rows.proyekRows.map((p) => [p.id, p]));
-  const bukuByProyek = new Map(rows.bukuRows.filter((b) => b.proyekId).map((b) => [b.proyekId!, b]));
+  const bukuByProyek = new Map(
+    rows.bukuRows.filter((b) => b.proyekId).map((b) => [b.proyekId!, b]),
+  );
   return rows.isbnRows
     .map((row) => {
       const proyek = proyekById.get(row.proyekId);
@@ -340,7 +357,11 @@ export function composeIsbnFrom(rows: AllRows): IsbnRecord[] {
     .sort((a, b) => b.projectCode.localeCompare(a.projectCode));
 }
 
-function notificationAudience(u: { role: string; isAdmin: boolean; isAuthor: boolean }): AppNotification["audience"] {
+function notificationAudience(u: {
+  role: string;
+  isAdmin: boolean;
+  isAuthor: boolean;
+}): AppNotification["audience"] {
   if (u.isAdmin || u.role === "admin") return "admin";
   if (u.isAuthor || u.role === "penulis") return "penulis";
   return "pembaca";

@@ -148,7 +148,15 @@ function HomePage() {
                 </Link>
               </Button>
             </div>
-            <div className="mt-7 grid gap-4 md:grid-cols-3">
+            <div
+              className={`mt-7 grid gap-4 ${
+                state.settings.packages.length === 1
+                  ? "mx-auto max-w-lg md:grid-cols-1"
+                  : state.settings.packages.length === 2
+                    ? "mx-auto max-w-4xl md:grid-cols-2"
+                    : "md:grid-cols-3"
+              }`}
+            >
               {state.settings.packages.map((plan) => (
                 <article
                   key={plan.name}

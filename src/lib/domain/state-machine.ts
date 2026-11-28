@@ -291,7 +291,11 @@ export function computeSchedulablePayoutBalance(
 
 export function computeLedgerWithRunningBalance(entries: RoyaltyLedgerEntry[]) {
   const sortedAsc = [...entries].sort((a, b) => {
-    if (a.createdAtMs !== undefined && b.createdAtMs !== undefined && a.createdAtMs !== b.createdAtMs) {
+    if (
+      a.createdAtMs !== undefined &&
+      b.createdAtMs !== undefined &&
+      a.createdAtMs !== b.createdAtMs
+    ) {
       return a.createdAtMs - b.createdAtMs;
     }
     const byDate = a.date.localeCompare(b.date);
@@ -488,4 +492,41 @@ export function slugify(text: string): string {
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
+}
+
+export function sanitizeRedirectPath(raw: string | undefined): string {
+  if (!raw) return "/";
+  const trimmed = raw.trim();
+  if (
+    !trimmed.startsWith("/") ||
+    trimmed.startsWith("//") ||
+    trimmed.startsWith("/\\") ||
+    /[\r\n\0]/.test(trimmed)
+  ) {
+    return "/";
+  }
+  try {
+    const parsed = new URL(trimmed, "https://ruangnaskah.invalid");
+    if (parsed.origin !== "https://ruangnaskah.invalid") return "/";
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return "/";
+  }
+}
+
+export function resolveServerShippingCost(
+  kota: string | undefined,
+  courier: string | undefined,
+  weightGram: number,
+  enabledCouriers: Record<string, boolean>,
+): { ok: true; price: number } | { ok: false; message: string } {
+  if (!kota?.trim() || !courier?.trim()) {
+    return { ok: false, message: "Lengkapi alamat pengiriman dan pilihan kurir." };
+  }
+  const rates = calculateShippingRates(kota.trim(), weightGram, enabledCouriers);
+  const matched = rates.find((r) => `${r.courier} ${r.service}` === courier.trim());
+  if (!matched) {
+    return { ok: false, message: "Layanan kurir tidak tersedia untuk kota tujuan ini." };
+  }
+  return { ok: true, price: matched.price };
 }

@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   BookOpenCheck,
   ChevronDown,
@@ -15,7 +16,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatRupiah } from "@/lib/publishing-data";
 import { useAppStore } from "@/lib/store/app-store";
-import { logout } from "@/functions/api/auth-fns";
 
 type StorefrontShellProps = {
   children: ReactNode;
@@ -25,6 +25,7 @@ type StorefrontShellProps = {
 
 export function StorefrontShell({ children, activePath, onSearch }: StorefrontShellProps) {
   const { state, removeFromCart } = useAppStore();
+  const queryClient = useQueryClient();
   const location = useLocation();
   const navigate = useNavigate();
   const currentPath = activePath ?? location.pathname;
@@ -37,10 +38,15 @@ export function StorefrontShell({ children, activePath, onSearch }: StorefrontSh
   const cartSubtotal = state.cart.reduce((sum, item) => sum + item.price * item.qty, 0);
 
   const handleLogout = async () => {
-    await logout();
+    try {
+      await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
+    } catch {
+      // tetap bersihkan state klien meski jaringan putus
+    }
+    queryClient.clear();
     setAccountOpen(false);
     toast.info("Anda telah keluar.");
-    window.location.assign("/sesi?keluar=1");
+    window.location.assign("/");
   };
 
   const submitSearch = (event: FormEvent<HTMLFormElement>) => {
@@ -59,13 +65,11 @@ export function StorefrontShell({ children, activePath, onSearch }: StorefrontSh
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2 text-xs sm:px-6 lg:px-8">
           <span>Ruang untuk membaca, menerbitkan, dan bertumbuh.</span>
           <span className="hidden sm:inline">
-            {state.user
-              ? (
-                <>
-                  Masuk sebagai <strong className="font-medium">{state.user.nama}</strong> ·{" "}
-                </>
-              )
-              : null}
+            {state.user ? (
+              <>
+                Masuk sebagai <strong className="font-medium">{state.user.nama}</strong> ·{" "}
+              </>
+            ) : null}
             {state.settings.supportContact}
           </span>
         </div>
@@ -245,7 +249,9 @@ export function StorefrontShell({ children, activePath, onSearch }: StorefrontSh
                     </p>
                     <p className="px-3 pb-2 text-sm">
                       <span className="block font-semibold">{state.user.nama}</span>
-                      <span className="block text-xs text-muted-foreground">{state.user.email}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {state.user.email}
+                      </span>
                     </p>
                     <Link
                       to="/pesanan"
@@ -384,14 +390,16 @@ export function StorefrontShell({ children, activePath, onSearch }: StorefrontSh
               <Link to="/penulis" className="hover:text-foreground">
                 Dashboard penulis
               </Link>
-              <Link to="/admin" className="hover:text-foreground">
-                Panel admin
-              </Link>
+              {state.user?.isAdmin && (
+                <Link to="/admin" className="hover:text-foreground">
+                  Panel admin
+                </Link>
+              )}
             </div>
           </div>
         </div>
         <div className="border-t border-border px-4 py-4 text-center text-xs text-muted-foreground">
-          © 2026 {state.settings.brandName} · Seluruh alur terhubung pada sesi lokal
+          © 2026 {state.settings.brandName} · Penerbitan mandiri &amp; toko buku independen
         </div>
       </footer>
     </div>

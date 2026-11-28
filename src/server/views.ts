@@ -144,18 +144,21 @@ export function slugifyId(value: string): string {
 
 // ---------- buku ----------
 
-export function composeBook(buku: BukuRow, formats: FormatRow[]): Book {
-  const formatViews = formats.map(
-    (f): BookFormat => ({
-      name: f.format,
-      price: f.harga,
-      ...(f.hargaDiskon ? { discountPrice: f.hargaDiskon } : {}),
-      ...(f.beratGram ? { weightGram: f.beratGram } : {}),
-      ...(f.isbn ? { isbn: f.isbn } : {}),
-      ...(f.fileMasterPath ? { masterFile: namaFile(f.fileMasterPath) } : {}),
-      active: f.aktif,
-    }),
-  );
+export function composeBook(
+  buku: BukuRow,
+  formats: FormatRow[],
+  opts?: { proyekKode?: string | null; includeMasterKeys?: boolean },
+): Book {
+  const formatViews = formats.map((f): BookFormat => ({
+    name: f.format,
+    price: f.harga,
+    ...(f.hargaDiskon ? { discountPrice: f.hargaDiskon } : {}),
+    ...(f.beratGram ? { weightGram: f.beratGram } : {}),
+    ...(f.isbn ? { isbn: f.isbn } : {}),
+    ...(f.fileMasterPath ? { masterFile: namaFile(f.fileMasterPath) } : {}),
+    ...(opts?.includeMasterKeys && f.fileMasterPath ? { masterFileKey: f.fileMasterPath } : {}),
+    active: f.aktif,
+  }));
   const activeFormats = formatViews.filter((f) => f.active);
   const priceCandidates = activeFormats.length
     ? activeFormats
@@ -164,10 +167,11 @@ export function composeBook(buku: BukuRow, formats: FormatRow[]): Book {
     f.discountPrice && f.discountPrice > 0 && f.discountPrice < f.price ? f.discountPrice : f.price,
   );
   const lowest = effective.length > 0 ? Math.min(...effective) : 0;
+  const resolvedProyekId = opts?.proyekKode ? opts.proyekKode.toLowerCase() : buku.proyekId;
 
   return {
     slug: buku.slug,
-    ...(buku.proyekId ? { proyekId: buku.proyekId } : {}),
+    ...(resolvedProyekId ? { proyekId: resolvedProyekId } : {}),
     title: buku.judul,
     author: buku.penulis,
     publisher: buku.penerbit,
@@ -359,8 +363,7 @@ export function composeVerification(input: {
     id: pembayaran.id,
     uploadedAt: labelWaktu(pembayaran.createdAt),
     ageHours: Math.max(0, Math.floor((Date.now() - pembayaran.createdAt) / 3_600_000)),
-    jenis:
-      invoice.tipe === "order" ? "Order" : invoice.tipe === "jasa_scope" ? "Tambahan" : "Jasa",
+    jenis: invoice.tipe === "order" ? "Order" : invoice.tipe === "jasa_scope" ? "Tambahan" : "Jasa",
     invoiceCode: invoice.kode,
     pihak: input.pihak,
     expected: invoice.jumlah,
@@ -427,7 +430,15 @@ export function composeProject(input: {
       role: m.pengirim,
       time: labelWaktu(m.createdAt),
       text: m.pesan,
-      ...(m.fileName ? { file: { name: m.fileName, size: formatSize(m.fileSize ?? 0) } } : {}),
+      ...(m.fileName
+        ? {
+            file: {
+              name: m.fileName,
+              size: formatSize(m.fileSize ?? 0),
+              ...(m.filePath ? { key: m.filePath } : {}),
+            },
+          }
+        : {}),
     }));
 
   const activeResultBase =
@@ -435,6 +446,7 @@ export function composeProject(input: {
       ? {
           name: `${STAGE_LABEL_ID[activeTahap.tahap] ?? activeTahap.tahap} — round ${activeTahap.roundNo}`,
           fileName: activeTahap.fileOutputName,
+          ...(activeTahap.fileOutputPath ? { fileKey: activeTahap.fileOutputPath } : {}),
           size: formatSize(activeTahap.fileOutputSize ?? 0),
           uploadedAt: labelWaktu(activeTahap.updatedAt),
           adminNote: activeTahap.catatanAdmin,
@@ -446,34 +458,81 @@ export function composeProject(input: {
       : activeTahap && activeTahap.coverOptions.length > 0
         ? {
             ...activeResultBase,
-            coverOptions: activeTahap.coverOptions.map((c) => ({
-              id: c.id,
-              label: c.label,
-              fileName: c.fileName,
-              size: formatSize(c.size),
-              ...(c.note ? { note: c.note } : {}),
-            })),
+            coverOptions: activeTahap.coverOptions.map((c) => {
+              const resolvedKey =
+                c.fileKey ??
+                (c.id === "cover-a" ? (activeTahap.fileOutputPath ?? undefined) : undefined);
+              return {
+                id: c.id,
+                label: c.label,
+                fileName: c.fileName,
+                ...(resolvedKey ? { fileKey: resolvedKey } : {}),
+                size: typeof c.size === "number" ? formatSize(c.size) : String(c.size || "0 B"),
+                ...(c.note ? { note: c.note } : {}),
+              };
+            }),
           }
         : activeResultBase;
+
+  const historyKeyByName = new Map<string, string>();
+  if (proyek.printReadyName && proyek.printReadyPath) {
+    historyKeyByName.set(proyek.printReadyName, proyek.printReadyPath);
+  }
+  for (const t of input.tahapRows) {
+    if (t.fileOutputName && t.fileOutputPath) {
+      historyKeyByName.set(t.fileOutputName, t.fileOutputPath);
+    }
+    for (const c of t.coverOptions) {
+      const cKey = c.fileKey ?? (c.id === "cover-a" ? t.fileOutputPath : undefined);
+      if (c.fileName && cKey) {
+        historyKeyByName.set(c.fileName, cKey);
+      }
+    }
+  }
 
   const jasaDitolak = input.jasaPembayaranRows.filter((p) => p.status === "ditolak");
   const latestJasaPembayaran = [...input.jasaPembayaranRows].sort(
     (a, b) => b.createdAt - a.createdAt,
   )[0];
   const lastJasaReject = jasaDitolak.sort((a, b) => b.createdAt - a.createdAt)[0];
+  const resolvedSlug = input.bookSlug ?? input.isbnRow?.productSlug ?? undefined;
+  const isbnStatusLabel: AuthorProject["isbnStatus"] = input.isbnRow
+    ? input.isbnRow.status === "terbit"
+      ? "Terbit"
+      : input.isbnRow.status === "diajukan"
+        ? "Diajukan"
+        : "Belum diajukan"
+    : undefined;
+  const resolvedIsbnCetak = input.bukuRow?.isbnCetak ?? input.isbnRow?.isbnCetak ?? undefined;
+  const resolvedIsbnDigital = input.bukuRow?.isbnDigital ?? input.isbnRow?.isbnDigital ?? undefined;
+
+  const stageOutputFiles = input.tahapRows
+    .filter((t) => t.fileOutputName)
+    .sort((a, b) => a.updatedAt - b.updatedAt)
+    .map((t) => ({
+      name: t.fileOutputName ?? "",
+      version: `${STAGE_LABEL_ID[t.tahap] ?? t.tahap} r${t.roundNo}`,
+      size: formatSize(t.fileOutputSize ?? 0),
+      ...(t.fileOutputPath ? { key: t.fileOutputPath } : {}),
+    }));
+  const hasPrintReadyInStageFiles = proyek.printReadyName
+    ? stageOutputFiles.some((f) => f.name === proyek.printReadyName)
+    : true;
 
   const project: AuthorProject = {
     id,
     code: proyek.kode,
     title: proyek.judul,
-    ...(input.bookSlug ? { slug: input.bookSlug } : {}),
+    ...(resolvedSlug ? { slug: resolvedSlug } : {}),
     category: proyek.kategori,
     synopsis: proyek.sinopsis,
     ...(proyek.targetPembaca ? { targetReader: proyek.targetPembaca } : {}),
     ...(proyek.estimasiHalaman ? { estimatedPages: proyek.estimasiHalaman } : {}),
     ...(proyek.jumlahKata ? { estimatedWords: proyek.jumlahKata } : {}),
     writer: {
-      name: writer.nama,
+      userId: writer.id,
+      name: profile?.namaLengkapKtp || writer.nama,
+      penName: proyek.penulisTampil || writer.nama,
       email: writer.email,
       phone: writer.phone ?? "",
       nik: profile?.nik ?? "",
@@ -485,13 +544,15 @@ export function composeProject(input: {
     ...(activeTahap &&
     ["proses", "menunggu_approval", "revisi", "disetujui"].includes(activeTahap.status)
       ? {
-          stageStatus: activeTahap.status as "proses" | "menunggu_approval" | "revisi" | "disetujui",
+          stageStatus: activeTahap.status as
+            "proses" | "menunggu_approval" | "revisi" | "disetujui",
         }
       : {}),
     ...(activeTahap ? { activeRound: activeTahap.roundNo } : {}),
     ...(activeResult ? { activeResult } : {}),
     ...(proyek.chosenCoverId ? { chosenCoverId: proyek.chosenCoverId } : {}),
     ...(proyek.printReadyName ? { printReadyFile: proyek.printReadyName } : {}),
+    ...(proyek.printReadyPath ? { printReadyKey: proyek.printReadyPath } : {}),
     invoice: {
       code: input.jasaInvoice?.kode ?? "",
       amount: input.jasaInvoice?.jumlah ?? 0,
@@ -502,7 +563,11 @@ export function composeProject(input: {
       ...(input.jasaRekeningLabel ? { targetAccount: input.jasaRekeningLabel } : {}),
     },
     ...(input.scopeInvoices.length
-      ? { scopeInvoices: input.scopeInvoices.map((inv) => composeScopeInvoice(inv, input.scopeRejectCounts)) }
+      ? {
+          scopeInvoices: input.scopeInvoices.map((inv) =>
+            composeScopeInvoice(inv, input.scopeRejectCounts),
+          ),
+        }
       : {}),
     ...(proyek.status === "menunggu_verifikasi" && latestJasaPembayaran
       ? { proofUploadedAt: labelWaktu(latestJasaPembayaran.createdAt) }
@@ -512,12 +577,16 @@ export function composeProject(input: {
     thread,
     history: [...input.riwayatRows]
       .sort((a, b) => a.createdAt - b.createdAt)
-      .map((h) => ({
-        stage: STAGE_LABEL_ID[h.tahap] ?? h.tahap,
-        round: `Round ${h.roundNo}`,
-        summary: h.ringkasan,
-        ...(h.fileName ? { resultFile: h.fileName } : {}),
-      })),
+      .map((h) => {
+        const resultFileKey = h.fileName ? historyKeyByName.get(h.fileName) : undefined;
+        return {
+          stage: STAGE_LABEL_ID[h.tahap] ?? h.tahap,
+          round: `Round ${h.roundNo}`,
+          summary: h.ringkasan,
+          ...(h.fileName ? { resultFile: h.fileName } : {}),
+          ...(resultFileKey ? { resultFileKey } : {}),
+        };
+      }),
     ...(proyek.kurasiChecklist.length ? { kurasiChecklist: proyek.kurasiChecklist } : {}),
     ...(proyek.status === "ditolak_refund"
       ? {
@@ -535,21 +604,26 @@ export function composeProject(input: {
               name: proyek.fileDraftName,
               version: "Draft penulis",
               size: formatSize(proyek.fileDraftSize ?? 0),
+              ...(proyek.fileDraftPath ? { key: proyek.fileDraftPath } : {}),
             },
           ]
         : []),
-      ...input.tahapRows
-        .filter((t) => t.fileOutputName)
-        .sort((a, b) => a.updatedAt - b.updatedAt)
-        .map((t) => ({
-          name: t.fileOutputName ?? "",
-          version: `${STAGE_LABEL_ID[t.tahap] ?? t.tahap} r${t.roundNo}`,
-          size: formatSize(t.fileOutputSize ?? 0),
-        })),
+      ...stageOutputFiles,
+      ...(!hasPrintReadyInStageFiles && proyek.printReadyName
+        ? [
+            {
+              name: proyek.printReadyName,
+              version: "File siap cetak",
+              size: formatSize(proyek.printReadySize ?? 0),
+              ...(proyek.printReadyPath ? { key: proyek.printReadyPath } : {}),
+            },
+          ]
+        : []),
     ],
-    ...(input.bookSlug ? { storeLink: `/buku/${input.bookSlug}` } : {}),
-    ...(input.bukuRow?.isbnCetak ? { isbnCetak: input.bukuRow.isbnCetak } : {}),
-    ...(input.bukuRow?.isbnDigital ? { isbnDigital: input.bukuRow.isbnDigital } : {}),
+    ...(resolvedSlug ? { storeLink: `/buku/${resolvedSlug}` } : {}),
+    ...(isbnStatusLabel ? { isbnStatus: isbnStatusLabel } : {}),
+    ...(resolvedIsbnCetak ? { isbnCetak: resolvedIsbnCetak } : {}),
+    ...(resolvedIsbnDigital ? { isbnDigital: resolvedIsbnDigital } : {}),
     ...(proyek.royaltiCetak != null && proyek.royaltiDigital != null
       ? { royaltyRate: { cetak: proyek.royaltiCetak, digital: proyek.royaltiDigital } }
       : {}),
@@ -584,7 +658,7 @@ export function composeScopeInvoice(
 export function composeAuthorProfile(user: UserRow, profile: ProfileRow | null): AuthorProfile {
   return {
     userId: user.id,
-    name: user.nama,
+    name: profile?.namaLengkapKtp || user.nama,
     email: user.email,
     phone: user.phone ?? "",
     nik: profile?.nik ?? "",
@@ -688,7 +762,11 @@ export function composeIsbn(
     ...(buku?.slug ? { productSlug: buku.slug } : {}),
     submittedAt: row.diajukanAt ? tanggalIso(row.diajukanAt) : "—",
     status:
-      row.status === "terbit" ? "Terbit" : row.status === "diajukan" ? "Diajukan" : "Belum diajukan",
+      row.status === "terbit"
+        ? "Terbit"
+        : row.status === "diajukan"
+          ? "Diajukan"
+          : "Belum diajukan",
     isbnCetak: row.isbnCetak ?? "",
     isbnDigital: row.isbnDigital ?? "",
     legal: {

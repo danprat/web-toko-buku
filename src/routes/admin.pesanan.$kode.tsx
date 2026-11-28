@@ -39,6 +39,7 @@ import {
   calculateShippingRates,
   calculateWeightGram,
 } from "@/lib/domain/state-machine";
+import { downloadBerkas } from "@/lib/download-berkas";
 import { formatRupiah } from "@/lib/publishing-data";
 import { useAppStore } from "@/lib/store/app-store";
 
@@ -68,6 +69,7 @@ function AdminOrderDetailPage() {
     createOrderShipment,
     markOrderCompleted,
     createReplacementShipment,
+    updateReplacementShipment,
     createOrderRefund,
     resetLicenseQuota,
   } = useAppStore();
@@ -75,6 +77,7 @@ function AdminOrderDetailPage() {
   const order = state.orders.find((o) => o.code.toUpperCase() === kode.toUpperCase());
 
   const [shipmentOpen, setShipmentOpen] = useState(false);
+  const [shippingReplacementId, setShippingReplacementId] = useState<string | null>(null);
   const [replacementOpen, setReplacementOpen] = useState(false);
   const [replacementReason, setReplacementReason] = useState("");
   const [refundOpen, setRefundOpen] = useState(false);
@@ -85,6 +88,7 @@ function AdminOrderDetailPage() {
 
   useEffect(() => {
     setShipmentOpen(false);
+    setShippingReplacementId(null);
     setReplacementOpen(false);
     setReplacementReason("");
     setRefundOpen(false);
@@ -247,6 +251,7 @@ function AdminOrderDetailPage() {
                 <Button
                   className="h-12 flex-1"
                   onClick={() => {
+                    setShippingReplacementId(null);
                     setCourierPick(
                       order.courier ||
                         (shipmentRates[0]
@@ -261,10 +266,15 @@ function AdminOrderDetailPage() {
               ) : (
                 <Button
                   className="h-12 flex-1"
-                  onClick={() => {
-                    advanceOrderStatus(order.code);
+                  onClick={async () => {
+                    const prevStatus = order.status;
+                    const res = await advanceOrderStatus(order.code);
+                    if (!res.ok) {
+                      toast.error(res.message);
+                      return;
+                    }
                     toast.success(
-                      order.status === "dibayar"
+                      prevStatus === "dibayar"
                         ? "Status order: Diproses Cetak"
                         : "Status order: Dikemas — siap buat shipment",
                     );
@@ -298,8 +308,12 @@ function AdminOrderDetailPage() {
               <Button
                 size="sm"
                 className="ml-auto h-10"
-                onClick={() => {
-                  markOrderCompleted(order.code);
+                onClick={async () => {
+                  const res = await markOrderCompleted(order.code);
+                  if (!res.ok) {
+                    toast.error(res.message);
+                    return;
+                  }
                   toast.success("Order ditandai selesai");
                 }}
               >
@@ -329,15 +343,80 @@ function AdminOrderDetailPage() {
               {order.replacements.map((rep) => (
                 <li
                   key={rep.id}
-                  className="flex flex-wrap items-center justify-between gap-2 border border-border bg-surface p-3"
+                  className="flex flex-wrap items-center justify-between gap-3 border border-border bg-surface p-3"
                 >
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <p className="font-medium">
                       {rep.id} · {rep.reason}
                     </p>
-                    <p className="text-xs text-muted-foreground">Dibuat {rep.createdAt}</p>
+                    <p className="text-xs text-muted-foreground">
+                      Dibuat {rep.createdAt}
+                      {rep.courier ? ` · ${rep.courier}` : ""}
+                      {rep.resi ? ` · Resi ${rep.resi}` : ""}
+                      {rep.trackingUrl && (
+                        <>
+                          {" · "}
+                          <a
+                            href={rep.trackingUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-semibold text-primary hover:underline"
+                          >
+                            Lacak
+                          </a>
+                        </>
+                      )}
+                    </p>
                   </div>
-                  <StatusBadge status={orderStatusLabel[rep.status]} />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge status={orderStatusLabel[rep.status]} />
+                    {rep.status === "diproses_cetak" && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-xs"
+                        onClick={async () => {
+                          const res = await updateReplacementShipment(rep.id, "dikemas");
+                          if (!res.ok) toast.error(res.message);
+                          else toast.success(res.message);
+                        }}
+                      >
+                        <Printer className="size-3.5" aria-hidden="true" /> Cetak selesai → Dikemas
+                      </Button>
+                    )}
+                    {rep.status === "dikemas" && (
+                      <Button
+                        size="sm"
+                        className="h-8 text-xs"
+                        onClick={() => {
+                          setShippingReplacementId(rep.id);
+                          setCourierPick(
+                            order.courier ||
+                              (shipmentRates[0]
+                                ? `${shipmentRates[0].courier} ${shipmentRates[0].service}`
+                                : ""),
+                          );
+                          setShipmentOpen(true);
+                        }}
+                      >
+                        <Truck className="size-3.5" aria-hidden="true" /> Pilih kurir &amp; kirim
+                      </Button>
+                    )}
+                    {rep.status === "dikirim" && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-xs"
+                        onClick={async () => {
+                          const res = await updateReplacementShipment(rep.id, "selesai");
+                          if (!res.ok) toast.error(res.message);
+                          else toast.success(res.message);
+                        }}
+                      >
+                        <PackageCheck className="size-3.5" aria-hidden="true" /> Tandai selesai
+                      </Button>
+                    )}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -383,7 +462,9 @@ function AdminOrderDetailPage() {
               <ul className="divide-y divide-border">
                 {order.items.map((item) => {
                   const book = state.books.find((b) => b.slug === item.slug);
-                  const masterFile = book?.formats.find((f) => f.name === item.format)?.masterFile;
+                  const formatObj = book?.formats.find((f) => f.name === item.format);
+                  const masterFile = formatObj?.masterFile;
+                  const masterFileKey = formatObj?.masterFileKey ?? masterFile;
                   const liveLicense = item.license?.id
                     ? state.licenses.find((l) => l.id === item.license?.id)
                     : undefined;
@@ -405,11 +486,7 @@ function AdminOrderDetailPage() {
                         {item.jenis === "fisik" && masterFile && (
                           <button
                             type="button"
-                            onClick={() =>
-                              toast.success("Unduhan file siap-cetak dimulai", {
-                                description: masterFile,
-                              })
-                            }
+                            onClick={() => void downloadBerkas(masterFileKey, masterFile)}
                             className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                           >
                             <Download className="size-3" aria-hidden="true" /> Unduh file cetak (
@@ -538,8 +615,12 @@ function AdminOrderDetailPage() {
                               size="sm"
                               variant={liveLic.resetRequested ? "default" : "outline"}
                               className="h-7 px-2 text-xs"
-                              onClick={() => {
-                                resetLicenseQuota(liveLic.id);
+                              onClick={async () => {
+                                const res = await resetLicenseQuota(liveLic.id);
+                                if (!res.ok) {
+                                  toast.error(res.message);
+                                  return;
+                                }
                                 toast.success(
                                   `Kuota ${liveLic.title} (${liveLic.format}) direset ke ${state.settings.maxDownloadDigital}×`,
                                 );
@@ -558,14 +639,25 @@ function AdminOrderDetailPage() {
           </aside>
         </section>
 
-        {/* Modal shipment (satu jalur — simpan kurir, resi, & trackingUrl) */}
-        <Dialog open={shipmentOpen} onOpenChange={setShipmentOpen}>
+        {/* Modal shipment (untuk pesanan utama maupun pengiriman ulang POD) */}
+        <Dialog
+          open={shipmentOpen}
+          onOpenChange={(open) => {
+            setShipmentOpen(open);
+            if (!open) setShippingReplacementId(null);
+          }}
+        >
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
-              <DialogTitle>Buat shipment &amp; resi</DialogTitle>
+              <DialogTitle>
+                {shippingReplacementId
+                  ? `Kirim ulang ${shippingReplacementId}`
+                  : "Buat shipment & resi"}
+              </DialogTitle>
               <DialogDescription>
                 Kurir mengikuti pilihan pembaca ({order.courier ?? "bebas"}). Resi dan link tracking
-                otomatis tersimpan pada pesanan.
+                otomatis tersimpan
+                {shippingReplacementId ? " pada pengiriman ulang" : " pada pesanan"}.
               </DialogDescription>
             </DialogHeader>
             <div role="radiogroup" aria-label="Pilih layanan kurir" className="grid gap-2.5">
@@ -597,13 +689,40 @@ function AdminOrderDetailPage() {
               })}
             </div>
             <DialogFooter className="gap-2 sm:gap-0">
-              <Button variant="outline" className="h-11" onClick={() => setShipmentOpen(false)}>
+              <Button
+                variant="outline"
+                className="h-11"
+                onClick={() => {
+                  setShipmentOpen(false);
+                  setShippingReplacementId(null);
+                }}
+              >
                 Batal
               </Button>
               <Button
                 className="h-11"
                 disabled={!courierPick}
                 onClick={() => {
+                  if (shippingReplacementId) {
+                    void updateReplacementShipment(
+                      shippingReplacementId,
+                      "dikirim",
+                      courierPick,
+                    ).then((result) => {
+                      if (!result.ok) {
+                        toast.error("Gagal membuat resi kirim ulang", {
+                          description: result.message,
+                        });
+                        return;
+                      }
+                      setShipmentOpen(false);
+                      setShippingReplacementId(null);
+                      toast.success("Kirim ulang POD dikirim", {
+                        description: `${courierPick} — resi ${result.resi ?? ""} tersimpan & pembeli dinotifikasi.`,
+                      });
+                    });
+                    return;
+                  }
                   void createOrderShipment(order.code, courierPick).then((result) => {
                     if (!result.ok) {
                       toast.error("Gagal membuat shipment", { description: result.message });
@@ -649,8 +768,12 @@ function AdminOrderDetailPage() {
               <Button
                 className="h-11"
                 disabled={!replacementReason.trim()}
-                onClick={() => {
-                  createReplacementShipment(order.code, replacementReason.trim());
+                onClick={async () => {
+                  const res = await createReplacementShipment(order.code, replacementReason.trim());
+                  if (!res.ok) {
+                    toast.error(res.message);
+                    return;
+                  }
                   setReplacementOpen(false);
                   setReplacementReason("");
                   toast.success("Pengiriman ulang POD baru tercatat");
@@ -727,12 +850,16 @@ function AdminOrderDetailPage() {
               <Button
                 className="h-11 bg-danger text-white hover:bg-danger/90"
                 disabled={!refundReason.trim() || refundItemIds.length === 0 || refundInvalid}
-                onClick={() => {
-                  createOrderRefund(order.code, {
+                onClick={async () => {
+                  const res = await createOrderRefund(order.code, {
                     reason: refundReason.trim(),
                     amount: refundNum,
                     itemIds: refundItemIds,
                   });
+                  if (!res.ok) {
+                    toast.error(res.message);
+                    return;
+                  }
                   setRefundOpen(false);
                   toast.error("Refund dibuat & masuk Keuangan", {
                     description: `Refund ${formatRupiah(refundNum)} + storno royalti item terkait tercatat. Selesaikan transfer di tab Refund.`,

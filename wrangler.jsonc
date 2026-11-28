@@ -14,13 +14,13 @@
       "binding": "DB",
       "database_name": "ruang-naskah-db",
       "database_id": "2048b25a-3e00-4f43-a011-cf57f760321f",
-      "migrations_dir": "drizzle"
-    }
+      "migrations_dir": "drizzle",
+    },
   ],
   "r2_buckets": [
     {
       "binding": "R2",
-      "bucket_name": "ruang-naskah-files"
-    }
-  ]
+      "bucket_name": "ruang-naskah-files",
+    },
+  ],
 }

@@ -5,9 +5,21 @@
 // Pakai: bun scripts/generate-seed.ts > seed/seed.sql
 //   env: ADMIN_PASSWORD (default "ruangnaskah-admin-2026"), DEMO_PASSWORD (default "ruangnaskah-demo")
 
-import { ADMIN_PASSWORD as ADMIN_PASSWORD_ENV, DEMO_PASSWORD as DEMO_PASSWORD_ENV } from "./seed-env";
-import { books, publishingPackages, publishingAddOns, bankAccounts } from "../src/lib/publishing-data";
-import { initialAuthorProfiles, authorProjects, initialRoyaltyLedger } from "../src/lib/author-data";
+import {
+  ADMIN_PASSWORD as ADMIN_PASSWORD_ENV,
+  DEMO_PASSWORD as DEMO_PASSWORD_ENV,
+} from "./seed-env";
+import {
+  books,
+  publishingPackages,
+  publishingAddOns,
+  bankAccounts,
+} from "../src/lib/publishing-data";
+import {
+  initialAuthorProfiles,
+  authorProjects,
+  initialRoyaltyLedger,
+} from "../src/lib/author-data";
 import {
   adminOrders,
   verificationQueue,
@@ -71,16 +83,79 @@ const T = (dateStr: string, time?: string) => iso(dateStr, time);
 
 // ---------- akun ----------
 
-type AccountDef = { nama: string; email: string; role: "pembaca" | "penulis" | "admin"; isAuthor: boolean; isAdmin: boolean; phone: string | null };
+type AccountDef = {
+  nama: string;
+  email: string;
+  role: "pembaca" | "penulis" | "admin";
+  isAuthor: boolean;
+  isAdmin: boolean;
+  phone: string | null;
+};
 const ACCOUNTS: AccountDef[] = [
-  { nama: "Admin Ruang Naskah", email: "admin@ruangnaskah.id", role: "admin", isAuthor: true, isAdmin: true, phone: "081200000001" },
-  { nama: "Dewi Anggraini", email: "dewi.anggraini@mail.com", role: "pembaca", isAuthor: false, isAdmin: false, phone: "081200000002" },
-  { nama: "Budi Santoso", email: "budi.santoso@mail.com", role: "pembaca", isAuthor: false, isAdmin: false, phone: "081200000003" },
-  { nama: "Nadia Pramesti", email: "nadia.pramesti@mail.com", role: "penulis", isAuthor: true, isAdmin: false, phone: "081200000004" },
-  { nama: "Mira Sasmita", email: "mira.sasmita@mail.com", role: "penulis", isAuthor: true, isAdmin: false, phone: "081200000005" },
-  { nama: "Dimas Wicaksono", email: "dimas.wicaksono@mail.com", role: "penulis", isAuthor: true, isAdmin: false, phone: "081200000006" },
-  { nama: "Sinta Maharani", email: "sinta.maharani@mail.com", role: "penulis", isAuthor: true, isAdmin: false, phone: "081200000007" },
-  { nama: "Gilang Ramadhan", email: "gilang.ramadhan@mail.com", role: "penulis", isAuthor: true, isAdmin: false, phone: "081200000008" },
+  {
+    nama: "Admin Ruang Naskah",
+    email: "admin@ruangnaskah.id",
+    role: "admin",
+    isAuthor: true,
+    isAdmin: true,
+    phone: "081200000001",
+  },
+  {
+    nama: "Dewi Anggraini",
+    email: "dewi.anggraini@mail.com",
+    role: "pembaca",
+    isAuthor: false,
+    isAdmin: false,
+    phone: "081200000002",
+  },
+  {
+    nama: "Budi Santoso",
+    email: "budi.santoso@mail.com",
+    role: "pembaca",
+    isAuthor: false,
+    isAdmin: false,
+    phone: "081200000003",
+  },
+  {
+    nama: "Nadia Pramesti",
+    email: "nadia.pramesti@mail.com",
+    role: "penulis",
+    isAuthor: true,
+    isAdmin: false,
+    phone: "081200000004",
+  },
+  {
+    nama: "Mira Sasmita",
+    email: "mira.sasmita@mail.com",
+    role: "penulis",
+    isAuthor: true,
+    isAdmin: false,
+    phone: "081200000005",
+  },
+  {
+    nama: "Dimas Wicaksono",
+    email: "dimas.wicaksono@mail.com",
+    role: "penulis",
+    isAuthor: true,
+    isAdmin: false,
+    phone: "081200000006",
+  },
+  {
+    nama: "Sinta Maharani",
+    email: "sinta.maharani@mail.com",
+    role: "penulis",
+    isAuthor: true,
+    isAdmin: false,
+    phone: "081200000007",
+  },
+  {
+    nama: "Gilang Ramadhan",
+    email: "gilang.ramadhan@mail.com",
+    role: "penulis",
+    isAuthor: true,
+    isAdmin: false,
+    phone: "081200000008",
+  },
 ];
 
 const userIdByEmail = new Map<string, string>();
@@ -102,7 +177,7 @@ const add = (sql: string) => out.push(sql);
 // users + author_profiles
 add("BEGIN TRANSACTION;");
 add(
-  "DELETE FROM sessions; DELETE FROM audit_log; DELETE FROM notifikasi; DELETE FROM refund_item; DELETE FROM refund; DELETE FROM lisensi_digital; DELETE FROM pesanan_item; DELETE FROM pengiriman_ulang; DELETE FROM komplain; DELETE FROM pembayaran; DELETE FROM invoice; DELETE FROM royalti_ledger; DELETE FROM payout_royalti; DELETE FROM revisi; DELETE FROM proyek_riwayat; DELETE FROM tahap_produksi; DELETE FROM proyek_addon; DELETE FROM isbn_pengajuan; DELETE FROM format_buku; DELETE FROM buku_toko; DELETE FROM pesanan; DELETE FROM proyek_buku; DELETE FROM author_profiles; DELETE FROM users; DELETE FROM paket; DELETE FROM addon; DELETE FROM rekening_bank; DELETE FROM pengaturan; DELETE FROM counters;"
+  "DELETE FROM sessions; DELETE FROM audit_log; DELETE FROM notifikasi; DELETE FROM refund_item; DELETE FROM refund; DELETE FROM lisensi_digital; DELETE FROM pesanan_item; DELETE FROM pengiriman_ulang; DELETE FROM komplain; DELETE FROM pembayaran; DELETE FROM invoice; DELETE FROM royalti_ledger; DELETE FROM payout_royalti; DELETE FROM revisi; DELETE FROM proyek_riwayat; DELETE FROM tahap_produksi; DELETE FROM proyek_addon; DELETE FROM isbn_pengajuan; DELETE FROM format_buku; DELETE FROM buku_toko; DELETE FROM pesanan; DELETE FROM proyek_buku; DELETE FROM author_profiles; DELETE FROM users; DELETE FROM paket; DELETE FROM addon; DELETE FROM rekening_bank; DELETE FROM pengaturan; DELETE FROM counters;",
 );
 
 for (const a of ACCOUNTS) {
@@ -174,7 +249,9 @@ const scalarSettings: Record<string, unknown> = {
     "Apakah naskah saya tetap milik saya? — Ya. Berapa lama produksi? — Editing 14 hari, layout & cover 10 hari, proof 5 hari (SLA, bukan janji). Bagaimana royalti dihitung? — % dari harga jual per format, payout bulanan.",
 };
 for (const [key, value] of Object.entries(scalarSettings)) {
-  add(`INSERT INTO pengaturan (key, value, updated_at) VALUES (${esc(key)}, ${esc(JSON.stringify(value))}, ${T("2026-10-01")});`);
+  add(
+    `INSERT INTO pengaturan (key, value, updated_at) VALUES (${esc(key)}, ${esc(JSON.stringify(value))}, ${T("2026-10-01")});`,
+  );
 }
 
 // proyekUuidByCode dideklarasikan di atas (map diisi saat loop proyek di bawah)
@@ -213,7 +290,13 @@ for (const p of authorProjects) {
     `INSERT INTO invoice (id, kode, tipe, proyek_id, user_id, jumlah, status, kadaluarsa_at, extended_count, created_at, updated_at) VALUES (${esc(
       uid("inv-" + p.id),
     )}, ${esc(p.invoice.code)}, 'jasa_penerbitan', ${esc(proyekId)}, ${esc(userId)}, ${p.invoice.amount}, ${esc(
-      p.invoice.paid ? "lunas" : status === "menunggu_verifikasi" ? "menunggu_verifikasi" : status === "dibatalkan" ? "void" : "menunggu_pembayaran",
+      p.invoice.paid
+        ? "lunas"
+        : status === "menunggu_verifikasi"
+          ? "menunggu_verifikasi"
+          : status === "dibatalkan"
+            ? "void"
+            : "menunggu_pembayaran",
     )}, ${T(p.invoice.dueAt || "2026-11-25")}, 0, ${T("2026-10-05", "10:00")}, ${T("2026-11-21")});`,
   );
 
@@ -262,7 +345,10 @@ for (const p of authorProjects) {
     dibatalkan: "belum_mulai",
   };
   const activeStage =
-    status === "editing" || status === "layout_cover" || status === "proof_cetak" || status === "isbn"
+    status === "editing" ||
+    status === "layout_cover" ||
+    status === "proof_cetak" ||
+    status === "isbn"
       ? status
       : ["kurasi", "menunggu_verifikasi", "draft"].includes(status)
         ? "kurasi"
@@ -270,7 +356,8 @@ for (const p of authorProjects) {
   const activeRound = p.activeRound ?? 1;
   for (const stage of STAGES) {
     const isActive = stage === activeStage;
-    const past = STAGES.indexOf(stage) < STAGES.indexOf((activeStage ?? "kurasi") as typeof STAGES[number]);
+    const past =
+      STAGES.indexOf(stage) < STAGES.indexOf((activeStage ?? "kurasi") as (typeof STAGES)[number]);
     const stageState = isActive
       ? (p.stageStatus ?? "proses")
       : past || stageStatusMap[status] === "selesai"
@@ -283,7 +370,9 @@ for (const p of authorProjects) {
       )}, ${esc(proyekId)}, ${esc(stage)}, ${esc(stageState)}, ${isActive ? activeRound : 1}, ${
         hasResult ? esc(`stage-outputs/${p.code}/r${activeRound}`) : "NULL"
       }, ${hasResult ? esc(p.activeResult!.fileName) : "NULL"}, ${hasResult ? 1800000 : "NULL"}, ${
-        hasResult && p.activeResult!.coverOptions?.length ? esc(p.activeResult!.coverOptions) : "'[]'"
+        hasResult && p.activeResult!.coverOptions?.length
+          ? esc(p.activeResult!.coverOptions)
+          : "'[]'"
       }, ${esc(hasResult ? p.activeResult!.adminNote : "")}, ${
         isActive || past ? T("2026-11-01") : "NULL"
       }, ${stageState === "selesai" ? T("2026-11-15") : "NULL"}, ${T("2026-10-05")}, ${T("2026-11-21")});`,
@@ -311,7 +400,13 @@ for (const p of authorProjects) {
       `INSERT INTO proyek_riwayat (id, proyek_id, tahap, round_no, ringkasan, file_name, file_size, created_at, updated_at) VALUES (${esc(
         uid(`${p.id}-hist-${i}`),
       )}, ${esc(proyekId)}, ${esc(
-        ({ Editing: "editing", "Layout & Cover": "layout_cover", "Proof Cetak": "proof_cetak" } as Record<string, string>)[h.stage] ?? "kurasi",
+        (
+          {
+            Editing: "editing",
+            "Layout & Cover": "layout_cover",
+            "Proof Cetak": "proof_cetak",
+          } as Record<string, string>
+        )[h.stage] ?? "kurasi",
       )}, ${i + 1}, ${esc(h.summary)}, ${esc(h.resultFile ?? null)}, NULL, ${T("2026-11-15")}, ${T(
         "2026-11-15",
       )});`,
@@ -325,7 +420,11 @@ for (const p of authorProjects) {
       `INSERT INTO isbn_pengajuan (id, proyek_id, status, isbn_cetak, isbn_digital, product_slug, checklist_legal, diajukan_at, terbit_at, created_at, updated_at) VALUES (${esc(
         uid("isbn-" + p.id),
       )}, ${esc(proyekId)}, ${esc(
-        isbn.status === "Terbit" ? "terbit" : isbn.status === "Diajukan" ? "diajukan" : "belum_diajukan",
+        isbn.status === "Terbit"
+          ? "terbit"
+          : isbn.status === "Diajukan"
+            ? "diajukan"
+            : "belum_diajukan",
       )}, ${esc(isbn.isbnCetak || null)}, ${esc(isbn.isbnDigital || null)}, ${esc(isbn.productSlug ?? null)}, ${esc(
         { depositEksemplar: isbn.legal.depositEksemplar, haki: isbn.legal.haki },
       )}, ${isbn.submittedAt !== "—" ? T(isbn.submittedAt) : "NULL"}, ${
@@ -370,14 +469,13 @@ for (const b of books) {
 
 // ---------- pesanan ----------
 
-
 const formatIdByBookAndName = (slug: string, format: string) => uid(`${slug}-${format}`);
 const licenseSeqRef = { value: 3 };
 
 for (const o of adminOrders) {
   const buyerId = userIdByName.get(o.buyer.name) ?? userIdByName.get("Dewi Anggraini")!;
   const createdAt = T(o.date, "10:00");
-  const proyekUuid = o.proyekId ? proyekIdByCode.get(o.proyekId) ?? null : null;
+  const proyekUuid = o.proyekId ? (proyekIdByCode.get(o.proyekId) ?? null) : null;
   const pesananId = uid(o.code);
   add(
     `INSERT INTO pesanan (id, kode, user_id, jenis, proyek_id, status, subtotal, ongkir, total, kurir, layanan_kurir, resi, tracking_url, alamat_snapshot, berat_total_gram, created_at, updated_at) VALUES (${esc(
@@ -413,9 +511,14 @@ for (const o of adminOrders) {
     );
 
     // lisensi digital: seed modules + pesanan dibayar ke atas
-    const lic = ["dibayar", "diproses_cetak", "dikemas", "dikirim", "selesai", "direfund_sebagian"].includes(
-      o.status,
-    )
+    const lic = [
+      "dibayar",
+      "diproses_cetak",
+      "dikemas",
+      "dikirim",
+      "selesai",
+      "direfund_sebagian",
+    ].includes(o.status)
       ? item.jenis === "digital"
       : false;
     if (lic && item.license?.id) {
@@ -448,7 +551,8 @@ for (const o of adminOrders) {
             : "menunggu_pembayaran";
     const invId = uid("inv-" + o.code);
     const deadline =
-      o.deadlineAt ?? (invStatus === "menunggu_pembayaran" ? createdAt + 48 * 3600_000 : createdAt + 48 * 3600_000);
+      o.deadlineAt ??
+      (invStatus === "menunggu_pembayaran" ? createdAt + 48 * 3600_000 : createdAt + 48 * 3600_000);
     add(
       `INSERT INTO invoice (id, kode, tipe, pesanan_id, user_id, jumlah, status, kadaluarsa_at, extended_count, created_at, updated_at) VALUES (${esc(
         invId,
@@ -524,7 +628,11 @@ for (const p of initialPayouts) {
       uid(p.id),
     )}, ${esc(p.id)}, ${esc(writerId)}, ${esc(p.period)}, ${p.balance}, ${p.tax}, ${p.net}, ${esc(
       profile?.bankNumber
-        ? { bankNama: profile.bankName, bankNo: profile.bankNumber, bankAtasNama: profile.bankHolder }
+        ? {
+            bankNama: profile.bankName,
+            bankNo: profile.bankNumber,
+            bankAtasNama: profile.bankHolder,
+          }
         : null,
     )}, ${esc(
       p.status === "Dibayar" ? "dibayar" : p.status === "Rolled over" ? "rolled_over" : "diproses",
@@ -537,9 +645,27 @@ for (const p of initialPayouts) {
 // ---------- notifikasi demo ----------
 
 const notifSeeds = [
-  { nama: "Nadia Pramesti", judul: "Rumah Angin menunggu persetujuan Anda", isi: "Hasil editing round 2 siap ditinjau — tim produksi menunggu keputusan Anda.", link: "/penulis/proyek/prj-2026-014", tanggal: "2026-11-20T14:30:00+07:00" },
-  { nama: "Nadia Pramesti", judul: "ISBN Kota di Balik Hujan tercatat", isi: "ISBN cetak 978-623-8811-02-4 · digital 978-623-8811-03-1 — buku terbit 30 Okt.", link: "/penulis/proyek/prj-2026-006", tanggal: "2026-10-29T11:00:00+07:00" },
-  { nama: "Nadia Pramesti", judul: "Eksemplar cetak dalam perjalanan", isi: "5 eksemplar dikirim via JNE 8812003456.", link: "/penulis", tanggal: "2026-11-02T09:00:00+07:00" },
+  {
+    nama: "Nadia Pramesti",
+    judul: "Rumah Angin menunggu persetujuan Anda",
+    isi: "Hasil editing round 2 siap ditinjau — tim produksi menunggu keputusan Anda.",
+    link: "/penulis/proyek/prj-2026-014",
+    tanggal: "2026-11-20T14:30:00+07:00",
+  },
+  {
+    nama: "Nadia Pramesti",
+    judul: "ISBN Kota di Balik Hujan tercatat",
+    isi: "ISBN cetak 978-623-8811-02-4 · digital 978-623-8811-03-1 — buku terbit 30 Okt.",
+    link: "/penulis/proyek/prj-2026-006",
+    tanggal: "2026-10-29T11:00:00+07:00",
+  },
+  {
+    nama: "Nadia Pramesti",
+    judul: "Eksemplar cetak dalam perjalanan",
+    isi: "5 eksemplar dikirim via JNE 8812003456.",
+    link: "/penulis",
+    tanggal: "2026-11-02T09:00:00+07:00",
+  },
 ];
 for (const [i, n] of notifSeeds.entries()) {
   const userId = userIdByName.get(n.nama)!;

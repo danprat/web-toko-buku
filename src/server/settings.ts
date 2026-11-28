@@ -5,7 +5,14 @@
 import { asc } from "drizzle-orm";
 import { addon, paket, pengaturan, rekeningBank } from "./schema";
 import type { Db } from "./db";
-import type { BankAccount, PublishingAddOn, PublishingPackage } from "@/lib/publishing-data";
+import type {
+  BankAccount,
+  PublishingAddOn,
+  PublishingPackage,
+  QrisConfig,
+} from "@/lib/publishing-data";
+
+export const QRIS_REKENING_KODE = "qris-platform";
 
 export type AppSettings = {
   defaultRoyaltyCetak: number;
@@ -21,6 +28,7 @@ export type AppSettings = {
   supportContact: string;
   legalText: string;
   faqText: string;
+  qris: QrisConfig | null;
 };
 
 export const SETTINGS_DEFAULTS: AppSettings = {
@@ -39,6 +47,7 @@ export const SETTINGS_DEFAULTS: AppSettings = {
     "Hak cipta naskah tetap milik penulis. Buku cetak diproduksi dengan sistem print-on-demand — dicetak setelah pesanan terverifikasi. Lisensi digital ber-watermark tidak dapat dipindahkan antar-akun.",
   faqText:
     "Apakah naskah saya tetap milik saya? — Ya. Berapa lama produksi? — Editing 14 hari, layout & cover 10 hari, proof 5 hari (SLA, bukan janji). Bagaimana royalti dihitung? — % dari harga jual per format, payout bulanan.",
+  qris: null,
 };
 
 export type PlatformSettingsComposed = AppSettings & {
@@ -50,7 +59,7 @@ export type PlatformSettingsComposed = AppSettings & {
 export async function getSettings(db: Db): Promise<PlatformSettingsComposed> {
   const [scalarRows, paketRows, addonRows, bankRows] = await Promise.all([
     db.select().from(pengaturan),
-    db.select().from(paket).orderBy(asc(paket.urutan)),
+    db.select().from(paket).orderBy(asc(paket.urutan), asc(paket.createdAt)),
     db.select().from(addon).orderBy(asc(addon.createdAt)),
     db.select().from(rekeningBank).orderBy(asc(rekeningBank.createdAt)),
   ]);
@@ -72,6 +81,9 @@ export async function getSettings(db: Db): Promise<PlatformSettingsComposed> {
       features: p.fitur,
       exemplarCopies: p.eksemplarCetak,
       includedAddOns: p.includedAddons,
+      royaltyCetak: p.royaltiCetak,
+      royaltyDigital: p.royaltiDigital,
+      active: p.aktif,
       ...(p.populer ? { popular: true } : {}),
     })),
     addOns: addonRows.map((a) => ({
@@ -79,14 +91,17 @@ export async function getSettings(db: Db): Promise<PlatformSettingsComposed> {
       name: a.nama,
       price: a.harga,
       detail: a.deskripsi,
+      active: a.aktif,
     })),
-    bankAccounts: bankRows.map((b) => ({
-      id: b.kode,
-      bank: b.bankNama,
-      number: b.noRekening,
-      holder: b.atasNama,
-      active: b.aktif,
-    })),
+    bankAccounts: bankRows
+      .filter((b) => b.kode !== QRIS_REKENING_KODE)
+      .map((b) => ({
+        id: b.kode,
+        bank: b.bankNama,
+        number: b.noRekening,
+        holder: b.atasNama,
+        active: b.aktif,
+      })),
   };
 }
 

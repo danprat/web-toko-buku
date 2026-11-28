@@ -151,8 +151,8 @@ function LibraryPage() {
                           </Button>
                           <p className="flex gap-2 rounded-md bg-info-soft p-3 text-sm leading-6 text-info-foreground">
                             <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                            Berkas ini diberi nama dengan kode lisensi dan nama Anda
-                            ({state.user?.nama}). Mohon tidak mendistribusikan ulang.
+                            Berkas ini diberi nama dengan kode lisensi dan nama Anda (
+                            {state.user?.nama}). Mohon tidak mendistribusikan ulang.
                           </p>
                           <DialogFooter>
                             <DialogClose asChild>
@@ -176,8 +176,12 @@ function LibraryPage() {
                       <Button
                         variant="outline"
                         className="h-11 w-full border-warning/40 text-warning hover:bg-warning/10"
-                        onClick={() => {
-                          requestQuotaReset(lic.id);
+                        onClick={async () => {
+                          const res = await requestQuotaReset(lic.id);
+                          if (!res.ok) {
+                            toast.error(res.message);
+                            return;
+                          }
                           toast.success("Permintaan reset kuota terkirim", {
                             description: `Tiket reset untuk "${lic.title} (${lic.format})" masuk antrean admin.`,
                           });

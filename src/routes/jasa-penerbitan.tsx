@@ -8,7 +8,7 @@ import {
   FileText,
   Sparkles,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { StorefrontShell } from "@/components/storefront-shell";
 import { Badge } from "@/components/ui/badge";
@@ -49,6 +49,13 @@ function PublishingPage() {
     packages.find((p) => p.popular)?.name ?? packages[0]?.name ?? "Berkembang",
   );
   const [selectedAddOns, setSelectedAddOns] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (packages.length === 0) return;
+    if (!packages.some((p) => p.name === selectedPlan)) {
+      setSelectedPlan(packages.find((p) => p.popular)?.name ?? packages[0]?.name ?? "");
+    }
+  }, [packages, selectedPlan]);
 
   const includedAddOns = getPackageIncludedAddOns(selectedPlan, packages);
 
@@ -109,12 +116,20 @@ function PublishingPage() {
 
         <section className="bg-surface">
           <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
-            <div className="grid gap-4 md:grid-cols-3">
+            <div
+              className={`grid gap-4 ${
+                packages.length === 1
+                  ? "mx-auto max-w-lg md:grid-cols-1"
+                  : packages.length === 2
+                    ? "mx-auto max-w-4xl md:grid-cols-2"
+                    : "md:grid-cols-3"
+              }`}
+            >
               {packages.map((plan) => {
                 const isSelected = selectedPlan === plan.name;
                 return (
                   <article
-                    key={plan.name}
+                    key={plan.code}
                     className={`relative flex flex-col border bg-background p-5 sm:p-6 ${isSelected ? "border-primary ring-1 ring-primary" : "border-border"}`}
                   >
                     {plan.popular && (
@@ -127,6 +142,10 @@ function PublishingPage() {
                     <p className="mt-5 text-3xl font-semibold">{formatRupiah(plan.price)}</p>
                     <p className="mt-1 text-xs text-muted-foreground">
                       Biaya paket, full di depan · {plan.exemplarCopies} eksemplar cetak
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Royalti {plan.royaltyCetak ?? state.settings.defaultRoyaltyCetak}% cetak ·{" "}
+                      {plan.royaltyDigital ?? state.settings.defaultRoyaltyDigital}% digital
                     </p>
                     <div className="my-5 border-t border-border" />
                     <ul className="flex-1 space-y-3 text-sm">

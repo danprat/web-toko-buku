@@ -20,41 +20,48 @@ const MAX_BERKAS_BYTES = 55 * 1024 * 1024;
 
 export const readBerkas = createServerFn({ method: "GET" })
   .validator((input: unknown) => z.object({ key: z.string().min(1) }).parse(input))
-  .handler(async ({ data }): Promise<{
-    ok: boolean;
-    message?: string;
-    dataBase64?: string;
-    contentType?: string;
-    fileName?: string;
-  }> => {
-    const user = await requireUser();
-    const key = data.key.replace(/^\/+/, "");
-    if (key.includes("..")) return { ok: false, message: "Kunci berkas tidak sah." };
+  .handler(
+    async ({
+      data,
+    }): Promise<{
+      ok: boolean;
+      message?: string;
+      dataBase64?: string;
+      contentType?: string;
+      fileName?: string;
+    }> => {
+      const user = await requireUser();
+      const key = data.key.replace(/^\/+/, "");
+      if (key.includes("..")) return { ok: false, message: "Kunci berkas tidak sah." };
 
-    const allowed = await bolehAkses(user.id, user.isAdmin, key);
-    if (!allowed) return { ok: false, message: "Anda tidak punya akses ke berkas ini." };
+      const allowed = await bolehAkses(user.id, user.isAdmin, key);
+      if (!allowed) return { ok: false, message: "Anda tidak punya akses ke berkas ini." };
 
-    const r2 = await getR2();
-    const object = await r2.get(key);
-    if (!object) return { ok: false, message: "Berkas tidak ditemukan." };
-    if ((object.size ?? 0) > MAX_BERKAS_BYTES) {
-      return { ok: false, message: "Berkas terlalu besar untuk pratinjau." };
-    }
+      const r2 = await getR2();
+      let object = await r2.get(key);
+      if (!object && user.isAdmin && !key.includes("/")) {
+        object = await r2.get(`print-masters/${key}`);
+      }
+      if (!object) return { ok: false, message: "Berkas tidak ditemukan." };
+      if ((object.size ?? 0) > MAX_BERKAS_BYTES) {
+        return { ok: false, message: "Berkas terlalu besar untuk pratinjau." };
+      }
 
-    const buffer = await object.arrayBuffer();
-    const bytes = new Uint8Array(buffer);
-    let binary = "";
-    const chunk = 0x8000;
-    for (let i = 0; i < bytes.length; i += chunk) {
-      binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-    }
-    return {
-      ok: true,
-      dataBase64: btoa(binary),
-      contentType: object.httpMetadata?.contentType ?? "application/octet-stream",
-      fileName: key.split("/").pop() ?? key,
-    };
-  });
+      const buffer = await object.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+      let binary = "";
+      const chunk = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunk) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+      }
+      return {
+        ok: true,
+        dataBase64: btoa(binary),
+        contentType: object.httpMetadata?.contentType ?? "application/octet-stream",
+        fileName: key.split("/").pop() ?? key,
+      };
+    },
+  );
 
 async function bolehAkses(userId: string, isAdmin: boolean, key: string): Promise<boolean> {
   if (isAdmin) return true;
@@ -75,7 +82,7 @@ async function bolehAkses(userId: string, isAdmin: boolean, key: string): Promis
     return invoice?.userId === userId;
   }
 
-  if (key.startsWith("drafts/") || key.startsWith("stage-outputs/")) {
+  if (key.startsWith("drafts/") || key.startsWith("stage-outputs/") || key.startsWith("revisi/")) {
     const kode = key.split("/")[1]?.toUpperCase() ?? "";
     if (!kode) return false;
     const [proyek] = await db
