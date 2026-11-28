@@ -1,7 +1,7 @@
 import { requireAdminUser } from "@/lib/guard";
 import { createFileRoute } from "@tanstack/react-router";
 import { Plus, Save, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { AdminShell } from "@/components/admin-shell";
@@ -73,35 +73,75 @@ function SettingsPage() {
   const [newBankName, setNewBankName] = useState("");
   const [newBankNo, setNewBankNo] = useState("");
   const [newBankHolder, setNewBankHolder] = useState("PT Ruang Naskah Cipta");
+  const [saving, setSaving] = useState(false);
 
-  const handleSaveAll = (event: React.FormEvent) => {
+  useEffect(() => {
+    setPackages(s.packages);
+    setAddOns(s.addOns);
+    setBankAccounts(s.bankAccounts);
+    setDefaultRoyaltyCetak(String(s.defaultRoyaltyCetak));
+    setDefaultRoyaltyDigital(String(s.defaultRoyaltyDigital));
+    setMinPayout(String(s.minPayout));
+    setTaxRate(String(s.taxRate));
+    setInvoiceExpiryDays(String(s.invoiceExpiryDays));
+    setOrderExpiryHours(String(s.orderExpiryHours));
+    setCouriers(s.couriers);
+    setLeadTimeCetak(s.leadTimeCetak);
+    setMaxDownloadDigital(String(s.maxDownloadDigital));
+    setBrandName(s.brandName);
+    setSupportContact(s.supportContact);
+    setLegalText(s.legalText);
+    setFaqText(s.faqText);
+  }, [s]);
+
+  const parsePct = (raw: string, fallback: number) => {
+    const trimmed = raw.trim();
+    if (trimmed === "") return fallback;
+    const n = Number(trimmed);
+    return Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : fallback;
+  };
+
+  const handleSaveAll = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!bankAccounts.some((b) => b.active)) {
       toast.error("Minimal 1 rekening bank harus aktif untuk pembayaran.");
       return;
     }
-    updateSettings({
-      packages,
-      addOns,
-      bankAccounts,
-      defaultRoyaltyCetak: Number(defaultRoyaltyCetak) || 10,
-      defaultRoyaltyDigital: Number(defaultRoyaltyDigital) || 40,
-      minPayout: Number(minPayout) || 100000,
-      taxRate: Math.max(0, Number(taxRate) || 0),
-      invoiceExpiryDays: Math.max(1, Number(invoiceExpiryDays) || 3),
-      orderExpiryHours: Math.max(1, Number(orderExpiryHours) || 48),
-      couriers,
-      leadTimeCetak: leadTimeCetak.trim() || "3–5 hari kerja",
-      maxDownloadDigital: Math.max(1, Number(maxDownloadDigital) || 3),
-      brandName: brandName.trim() || "Ruang Naskah",
-      supportContact: supportContact.trim() || "halo@ruangnaskah.id",
-      legalText: legalText.trim(),
-      faqText: faqText.trim(),
-    });
-    toast.success("Semua pengaturan tersimpan", {
-      description:
-        "Perubahan langsung berlaku di Storefront, Checkout, Pengajuan, Library, dan Keuangan.",
-    });
+    setSaving(true);
+    try {
+      const parsedMinPayout =
+        minPayout.trim() === "" ? 100000 : Math.max(0, Math.round(Number(minPayout) || 0));
+      const res = await updateSettings({
+        packages,
+        addOns,
+        bankAccounts,
+        defaultRoyaltyCetak: parsePct(defaultRoyaltyCetak, 10),
+        defaultRoyaltyDigital: parsePct(defaultRoyaltyDigital, 40),
+        minPayout: parsedMinPayout,
+        taxRate: parsePct(taxRate, 0),
+        invoiceExpiryDays: Math.max(1, Number(invoiceExpiryDays) || 3),
+        orderExpiryHours: Math.max(1, Number(orderExpiryHours) || 48),
+        couriers,
+        leadTimeCetak: leadTimeCetak.trim() || "3–5 hari kerja",
+        maxDownloadDigital: Math.max(1, Number(maxDownloadDigital) || 3),
+        brandName: brandName.trim() || "Ruang Naskah",
+        supportContact: supportContact.trim() || "halo@ruangnaskah.id",
+        legalText: legalText.trim(),
+        faqText: faqText.trim(),
+      });
+      if (!res.ok) {
+        toast.error(res.message);
+        return;
+      }
+      toast.success("Semua pengaturan tersimpan", {
+        description:
+          "Perubahan langsung berlaku di Storefront, Checkout, Pengajuan, Library, dan Keuangan.",
+      });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Gagal menyimpan pengaturan.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -428,7 +468,7 @@ function SettingsPage() {
         </section>
 
         <div className="flex justify-end xl:col-span-2">
-          <Button type="submit" className="h-12 px-6">
+          <Button type="submit" className="h-12 px-6" disabled={saving}>
             <Save aria-hidden="true" /> Simpan semua pengaturan
           </Button>
         </div>

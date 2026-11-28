@@ -583,6 +583,7 @@ export function composeScopeInvoice(
 
 export function composeAuthorProfile(user: UserRow, profile: ProfileRow | null): AuthorProfile {
   return {
+    userId: user.id,
     name: user.nama,
     email: user.email,
     phone: user.phone ?? "",
@@ -609,7 +610,9 @@ export function composeLedger(
 ): RoyaltyLedgerEntry {
   return {
     id: row.id,
+    userId: row.userId,
     date: tanggalIso(row.createdAt),
+    createdAtMs: row.createdAt,
     writer: writerNama,
     desc: row.keterangan,
     type: row.tipe as RoyaltyLedgerType,
@@ -630,6 +633,7 @@ function rekeningLabelFromSnapshot(
 export function composePayout(row: PayoutRow, writerNama: string): PayoutRecord {
   return {
     id: row.kode,
+    userId: row.userId,
     period: row.periode,
     writer: writerNama,
     balance: row.totalBruto,
@@ -643,7 +647,9 @@ export function composePayout(row: PayoutRow, writerNama: string): PayoutRecord 
           ? "Rolled over"
           : "Menunggu transfer",
     ...(row.dibayarAt ? { paidAt: tanggalIso(row.dibayarAt) } : {}),
-    ...(row.buktiTransferPath ? { proofFile: namaFile(row.buktiTransferPath) } : {}),
+    ...(row.buktiTransferPath
+      ? { proofFile: namaFile(row.buktiTransferPath), proofKey: row.buktiTransferPath }
+      : {}),
     ...(row.rolloverReason ? { rolloverReason: row.rolloverReason } : {}),
   };
 }

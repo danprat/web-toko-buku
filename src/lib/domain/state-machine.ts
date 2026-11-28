@@ -211,13 +211,29 @@ export function calculateRoyaltyAmount(
   qty: number,
   ratePercent: number,
 ): number {
-  return Math.round((priceAfterDiscount * qty * ratePercent) / 100);
+  const safePrice = Math.max(0, Number.isFinite(priceAfterDiscount) ? priceAfterDiscount : 0);
+  const safeQty = Math.max(0, Number.isFinite(qty) ? qty : 0);
+  const safeRate = Math.min(100, Math.max(0, Number.isFinite(ratePercent) ? ratePercent : 0));
+  return Math.round((safePrice * safeQty * safeRate) / 100);
 }
 
 export function calculatePayoutNet(grossBalance: number, taxPercent: number) {
-  const gross = Math.max(0, Math.round(grossBalance));
-  const tax = Math.round((gross * Math.max(0, taxPercent)) / 100);
-  return { gross, tax, net: gross - tax };
+  const gross = Math.max(0, Math.round(Number.isFinite(grossBalance) ? grossBalance : 0));
+  const safeTaxPercent = Math.min(100, Math.max(0, Number.isFinite(taxPercent) ? taxPercent : 0));
+  const tax = Math.round((gross * safeTaxPercent) / 100);
+  return { gross, tax, net: Math.max(0, gross - tax) };
+}
+
+export function toWibIsoDate(ms: number): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(ms);
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? "00";
+  return `${get("year")}-${get("month")}-${get("day")}`;
 }
 
 export function isEntryWithinPeriodCutoff(entryDate: string, periodYYYYMM: string): boolean {
@@ -230,8 +246,54 @@ export function isEntryWithinPeriodCutoff(entryDate: string, periodYYYYMM: strin
   return entryDate <= cutoffIso;
 }
 
+export type SchedulablePayoutLedgerEntry = {
+  jumlah: number;
+  createdAt: number;
+  tipe: string;
+  payoutId?: string | null;
+};
+
+export type ExistingPayoutSummary = {
+  kode: string;
+  periode: string;
+  totalBruto: number;
+  status: "diproses" | "dibayar" | "rolled_over";
+};
+
+export function computeSchedulablePayoutBalance(
+  entries: SchedulablePayoutLedgerEntry[],
+  existingPayouts: ExistingPayoutSummary[],
+  periodYYYYMM: string,
+): { skip: boolean; balance: number; reason?: "already_exists" | "superseded_by_later_period" } {
+  if (existingPayouts.some((p) => p.periode === periodYYYYMM)) {
+    return { skip: true, balance: 0, reason: "already_exists" };
+  }
+  if (existingPayouts.some((p) => p.status !== "rolled_over" && p.periode > periodYYYYMM)) {
+    return { skip: true, balance: 0, reason: "superseded_by_later_period" };
+  }
+
+  const payoutPeriodByKode = new Map(existingPayouts.map((p) => [p.kode, p.periode]));
+  const filteredEntries = entries.filter((e) => {
+    if (e.tipe === "payout" && e.payoutId) {
+      const targetPeriod = payoutPeriodByKode.get(e.payoutId);
+      if (targetPeriod) return targetPeriod <= periodYYYYMM;
+    }
+    return isEntryWithinPeriodCutoff(toWibIsoDate(e.createdAt), periodYYYYMM);
+  });
+
+  const cutoffSum = filteredEntries.reduce((s, e) => s + e.jumlah, 0);
+  const reservedDiproses = existingPayouts
+    .filter((p) => p.status === "diproses")
+    .reduce((s, p) => s + p.totalBruto, 0);
+
+  return { skip: false, balance: cutoffSum - reservedDiproses };
+}
+
 export function computeLedgerWithRunningBalance(entries: RoyaltyLedgerEntry[]) {
   const sortedAsc = [...entries].sort((a, b) => {
+    if (a.createdAtMs !== undefined && b.createdAtMs !== undefined && a.createdAtMs !== b.createdAtMs) {
+      return a.createdAtMs - b.createdAtMs;
+    }
     const byDate = a.date.localeCompare(b.date);
     return byDate !== 0 ? byDate : a.id.localeCompare(b.id);
   });

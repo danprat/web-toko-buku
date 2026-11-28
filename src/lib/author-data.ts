@@ -73,6 +73,7 @@ export type ScopeChangeInvoice = {
 };
 
 export type AuthorProfile = {
+  userId?: string;
   name: string;
   email: string;
   phone: string;
@@ -610,7 +611,9 @@ export const royaltyTypeLabel: Record<RoyaltyLedgerType, string> = {
 
 export type RoyaltyLedgerEntry = {
   id: string;
+  userId?: string;
   date: string;
+  createdAtMs?: number;
   writer: string;
   desc: string;
   type: RoyaltyLedgerType;

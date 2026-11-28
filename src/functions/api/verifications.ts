@@ -8,7 +8,7 @@ import { calculateRoyaltyAmount } from "@/lib/domain/state-machine";
 import { getDb } from "../../server/db";
 import { requireAdmin } from "../../server/auth";
 import { getSettings } from "../../server/settings";
-import { audit, notifyAdmins, notifyUser, claimOrderStatus, HOUR_MS } from "../../server/api/helpers";
+import { audit, notifyAdmins, notifyUser, claimOrderStatus, resolveBookAuthorUserId, HOUR_MS } from "../../server/api/helpers";
 import { kodeLisensi } from "../../server/codes";
 import { composeVerificationsFrom } from "../../server/api/internal";
 import { loadAll } from "../../server/api/load";
@@ -169,19 +169,22 @@ export const verifyPayment = createServerFn({ method: "POST" })
       .limit(1);
     if (!pesananRow) return { ok: false, message: "Pesanan tidak ditemukan." };
 
-    await db
+    const claimedPay = await db
       .update(pembayaranTable)
       .set({ status: "terverifikasi", verifiedBy: admin.id, verifiedAt: now, updatedAt: now })
-      .where(eq(pembayaranTable.id, pembayaran.id));
-    await db
-      .update(invoiceTable)
-      .set({ status: "lunas", updatedAt: now })
-      .where(eq(invoiceTable.id, inv.id));
+      .where(and(eq(pembayaranTable.id, pembayaran.id), eq(pembayaranTable.status, "menunggu_verifikasi")))
+      .returning({ id: pembayaranTable.id });
+    if (claimedPay.length === 0) return { ok: false, message: "Bukti transfer sudah diproses." };
 
     const hasPhysical = items.some((i) => i.jenis === "fisik");
     const nextStatus = hasPhysical ? "dibayar" : "selesai";
     const claimed = await claimOrderStatus(db, pesananRow.kode, pesananRow.status, nextStatus);
     if (!claimed) return { ok: false, message: "Status pesanan sudah berubah." };
+
+    await db
+      .update(invoiceTable)
+      .set({ status: "lunas", updatedAt: now })
+      .where(eq(invoiceTable.id, inv.id));
 
     const buyer = (await db.select().from(usersTable).where(eq(usersTable.id, pesananRow.userId)).limit(1))[0];
     const watermark = buyer ? `${buyer.nama} — ${buyer.email}` : pesananRow.kode;
@@ -209,23 +212,36 @@ export const verifyPayment = createServerFn({ method: "POST" })
         const rate = item.jenis === "fisik" ? buku.royaltiCetak : buku.royaltiDigital;
         const royalti = calculateRoyaltyAmount(item.hargaSnapshot, item.qty, rate);
         if (royalti > 0) {
-          const [authorUser] = await db
-            .select()
-            .from(usersTable)
-            .where(eq(usersTable.nama, buku.penulis))
-            .limit(1);
-          if (authorUser) {
-            await db.insert(royaltiLedger).values({
-              userId: authorUser.id,
-              proyekId: buku.proyekId,
-              pesananItemId: item.id,
-              tipe: item.jenis === "fisik" ? "penjualan_cetak" : "penjualan_digital",
-              jumlah: royalti,
-              keterangan: `Penjualan ${item.qty}× ${item.formatSnapshot} — ${item.judulSnapshot} (${pesananRow.kode})`,
-              orderKode: pesananRow.kode,
-              createdAt: now,
-              updatedAt: now,
-            });
+          const existingLedger = await db
+            .select({ id: royaltiLedger.id, tipe: royaltiLedger.tipe })
+            .from(royaltiLedger)
+            .where(eq(royaltiLedger.pesananItemId, item.id));
+          const alreadyRecorded = existingLedger.some(
+            (l) => l.tipe === "penjualan_cetak" || l.tipe === "penjualan_digital",
+          );
+          if (!alreadyRecorded) {
+            const authorUserId = await resolveBookAuthorUserId(db, buku);
+            if (authorUserId) {
+              await db.insert(royaltiLedger).values({
+                userId: authorUserId,
+                proyekId: buku.proyekId,
+                pesananItemId: item.id,
+                tipe: item.jenis === "fisik" ? "penjualan_cetak" : "penjualan_digital",
+                jumlah: royalti,
+                keterangan: `Penjualan ${item.qty}× ${item.formatSnapshot} — ${item.judulSnapshot} (${pesananRow.kode})`,
+                orderKode: pesananRow.kode,
+                createdAt: now,
+                updatedAt: now,
+              });
+            } else {
+              await audit(db, {
+                userId: admin.id,
+                aksi: "royalti_tanpa_penulis",
+                entitas: "pesanan",
+                entitasId: pesananRow.kode,
+                payload: { slug: buku.slug, penulis: buku.penulis, royalti },
+              });
+            }
           }
         }
       }

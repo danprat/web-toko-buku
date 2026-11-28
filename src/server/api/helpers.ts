@@ -153,3 +153,46 @@ export async function claimProyekStatus(
 
 export const HOUR_MS = 3_600_000;
 export const DAY_MS = 24 * HOUR_MS;
+
+export async function resolveBookAuthorUserId(
+  db: Db,
+  buku: { proyekId: string | null; penulis: string },
+): Promise<string | null> {
+  if (buku.proyekId) {
+    const [proyek] = await db
+      .select({ userId: proyekBuku.userId })
+      .from(proyekBuku)
+      .where(eq(proyekBuku.id, buku.proyekId))
+      .limit(1);
+    if (proyek?.userId) return proyek.userId;
+  }
+
+  const trimmed = buku.penulis.trim();
+  if (!trimmed) return null;
+
+  const [exactUser] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.nama, trimmed))
+    .limit(1);
+  if (exactUser) return exactUser.id;
+
+  const parts = trimmed
+    .split(/\s*(?:,|&|\bdan\b)\s*/i)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (parts.length > 1) {
+    const candidates = await db
+      .select({ id: users.id, nama: users.nama, isAuthor: users.isAuthor, role: users.role })
+      .from(users)
+      .where(inArray(users.nama, parts));
+    for (const part of parts) {
+      const matched = candidates.filter((u) => u.nama === part);
+      const preferred =
+        matched.find((u) => u.isAuthor || u.role === "penulis") ?? matched[0];
+      if (preferred) return preferred.id;
+    }
+  }
+
+  return null;
+}

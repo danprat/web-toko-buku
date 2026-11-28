@@ -81,11 +81,14 @@ function AuthorDashboardPage() {
   const inProcessingPayout = state.payouts
     .filter((p) => p.status === "Menunggu transfer")
     .reduce((sum, p) => sum + p.balance, 0);
+  const availableBalance = totalLedgerBalance - inProcessingPayout;
   const minPayout = state.settings.minPayout;
-  const royaltyPercent = Math.max(
-    0,
-    Math.min(100, Math.round((totalLedgerBalance / minPayout) * 100)),
-  );
+  const royaltyPercent =
+    minPayout <= 0
+      ? availableBalance > 0
+        ? 100
+        : 0
+      : Math.max(0, Math.min(100, Math.round((availableBalance / minPayout) * 100)));
 
   const myExemplars = state.orders.filter((o) => o.jenis === "eksemplar_penulis");
   const myNotifications = state.notifications;
@@ -140,11 +143,11 @@ function AuthorDashboardPage() {
             aria-label={`Progress menuju minimum payout ${royaltyPercent} persen`}
           />
           <p className="mt-2 text-xs text-muted-foreground">
-            {totalLedgerBalance < 0
-              ? `Saldo negatif ${formatRupiah(totalLedgerBalance)} akibat storno — otomatis dipotong dari penjualan berikutnya.`
-              : totalLedgerBalance >= minPayout
+            {availableBalance < 0
+              ? `Saldo negatif ${formatRupiah(availableBalance)} akibat storno — otomatis dipotong dari penjualan berikutnya.`
+              : availableBalance >= minPayout
                 ? "Ambang terpenuhi — masuk payout periode ini."
-                : `${formatRupiah(minPayout - totalLedgerBalance)} lagi menuju ambang payout.`}
+                : `${formatRupiah(minPayout - availableBalance)} lagi menuju ambang payout.`}
           </p>
         </div>
 

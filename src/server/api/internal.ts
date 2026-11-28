@@ -267,8 +267,13 @@ export function composeLedgerFrom(
     .map((l) =>
       composeLedger(l, userById.get(l.userId)?.nama ?? "", payoutKodeById),
     )
-    .sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id))
-    .reverse();
+    .sort((a, b) => {
+      if (a.createdAtMs !== undefined && b.createdAtMs !== undefined && a.createdAtMs !== b.createdAtMs) {
+        return a.createdAtMs - b.createdAtMs;
+      }
+      const byDate = a.date.localeCompare(b.date);
+      return byDate !== 0 ? byDate : a.id.localeCompare(b.id);
+    });
 }
 
 export function composePayoutsFrom(

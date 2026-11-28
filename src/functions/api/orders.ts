@@ -16,6 +16,7 @@ import {
   getOrderByKode,
   notifyAdmins,
   notifyUser,
+  resolveBookAuthorUserId,
   resolveRekeningByLabel,
   HOUR_MS,
 } from "../../server/api/helpers";
@@ -604,16 +605,35 @@ export const createOrderRefund = createServerFn({ method: "POST" })
     if (order.jenis === "eksemplar_penulis") {
       return { ok: false, message: "Pesanan eksemplar penulis tidak dapat direfund." };
     }
+    if (!["dibayar", "diproses_cetak", "dikemas", "dikirim", "selesai", "direfund_sebagian"].includes(order.status)) {
+      return { ok: false, message: "Pesanan pada status ini tidak dapat direfund." };
+    }
+    const refundAmount = Math.round(data.amount);
+    if (!Number.isFinite(refundAmount) || refundAmount <= 0 || refundAmount > order.total) {
+      return { ok: false, message: `Nominal refund harus antara Rp1 dan Rp${order.total.toLocaleString("id-ID")}.` };
+    }
 
     const items = await db.select().from(pesananItemTable).where(eq(pesananItemTable.pesananId, order.id));
     const targetIds = new Set(data.itemIds.length > 0 ? data.itemIds : items.map((i) => i.id));
-    const targets = items.filter((i) => targetIds.has(i.id) && !i.refunded);
-    if (targets.length === 0) return { ok: false, message: "Item sudah direfund sebelumnya." };
-
-    const allRefunded = items.every((i) => i.refunded || targetIds.has(i.id));
-    const bukuBySlug = new Map((await db.select().from(bukuToko)).map((b) => [b.slug, b]));
+    const candidateIds = items.filter((i) => targetIds.has(i.id) && !i.refunded).map((i) => i.id);
+    if (candidateIds.length === 0) return { ok: false, message: "Item sudah direfund sebelumnya." };
 
     const now = Date.now();
+    const claimedTargets = await db
+      .update(pesananItemTable)
+      .set({ refunded: true, updatedAt: now })
+      .where(
+        and(
+          eq(pesananItemTable.pesananId, order.id),
+          inArray(pesananItemTable.id, candidateIds),
+          eq(pesananItemTable.refunded, false),
+        ),
+      )
+      .returning();
+    if (claimedTargets.length === 0) return { ok: false, message: "Item sudah direfund sebelumnya." };
+
+    const bukuBySlug = new Map((await db.select().from(bukuToko)).map((b) => [b.slug, b]));
+
     const kode = await kodeRefund(db);
     const [refundRow] = await db
       .insert(refundTable)
@@ -621,7 +641,7 @@ export const createOrderRefund = createServerFn({ method: "POST" })
         kode,
         pesananId: order.id,
         userId: order.userId,
-        nominal: Math.max(0, Math.round(data.amount)),
+        nominal: refundAmount,
         alasan: data.reason.trim(),
         status: "diproses",
         createdAt: now,
@@ -630,47 +650,65 @@ export const createOrderRefund = createServerFn({ method: "POST" })
       .returning();
     if (!refundRow) throw new Error("Gagal membuat refund.");
 
-    for (const item of targets) {
+    for (const item of claimedTargets) {
       await db.insert(refundItemTable).values({
         refundId: refundRow.id,
         pesananItemId: item.id,
         qty: item.qty,
         nominal: item.hargaSnapshot * item.qty,
+        createdAt: now,
+        updatedAt: now,
       });
       // Storno royalti (ledger append-only) + nonaktifkan lisensi.
-      const buku = bukuBySlug.get(item.slugSnapshot);
-      if (buku) {
-        const rate = item.jenis === "fisik" ? buku.royaltiCetak : buku.royaltiDigital;
-        const storno = calculateRoyaltyAmount(item.hargaSnapshot, item.qty, rate);
-        if (storno > 0) {
-          const [authorUser] = await db
-            .select()
-            .from(usersTable)
-            .where(eq(usersTable.nama, buku.penulis))
-            .limit(1);
-          if (authorUser) {
-            await db.insert(royaltiLedger).values({
-              userId: authorUser.id,
-              proyekId: buku.proyekId,
-              pesananItemId: item.id,
-              tipe: "storno",
-              jumlah: -storno,
-              keterangan: `Storno ${item.qty}× ${item.formatSnapshot} — ${item.judulSnapshot} (${order.kode} direfund)`,
-              orderKode: order.kode,
-            });
+      const itemLedger = await db
+        .select()
+        .from(royaltiLedger)
+        .where(eq(royaltiLedger.pesananItemId, item.id));
+      const hasStorno = itemLedger.some((l) => l.tipe === "storno");
+      if (!hasStorno) {
+        const origRoyalty = itemLedger.find(
+          (l) => l.tipe === "penjualan_cetak" || l.tipe === "penjualan_digital",
+        );
+        let stornoUserId: string | null = origRoyalty?.userId ?? null;
+        let stornoAmount = origRoyalty?.jumlah ?? 0;
+        let stornoProyekId: string | null = origRoyalty?.proyekId ?? null;
+
+        if (!origRoyalty) {
+          const buku = bukuBySlug.get(item.slugSnapshot);
+          if (buku) {
+            const rate = item.jenis === "fisik" ? buku.royaltiCetak : buku.royaltiDigital;
+            stornoAmount = calculateRoyaltyAmount(item.hargaSnapshot, item.qty, rate);
+            stornoProyekId = buku.proyekId ?? null;
+            if (stornoAmount > 0) {
+              stornoUserId = await resolveBookAuthorUserId(db, buku);
+            }
           }
         }
+        if (stornoAmount > 0 && stornoUserId) {
+          await db.insert(royaltiLedger).values({
+            userId: stornoUserId,
+            proyekId: stornoProyekId,
+            pesananItemId: item.id,
+            tipe: "storno",
+            jumlah: -stornoAmount,
+            keterangan: `Storno ${item.qty}× ${item.formatSnapshot} — ${item.judulSnapshot} (${order.kode} direfund)`,
+            orderKode: order.kode,
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
       }
-      await db
-        .update(pesananItemTable)
-        .set({ refunded: true, updatedAt: now })
-        .where(eq(pesananItemTable.id, item.id));
       await db
         .update(lisensiDigital)
         .set({ aktif: false, updatedAt: now })
         .where(eq(lisensiDigital.pesananItemId, item.id));
     }
 
+    const remainingItems = await db
+      .select({ id: pesananItemTable.id })
+      .from(pesananItemTable)
+      .where(and(eq(pesananItemTable.pesananId, order.id), eq(pesananItemTable.refunded, false)));
+    const allRefunded = remainingItems.length === 0;
     await claimOrderStatus(db, order.kode, order.status, allRefunded ? "direfund" : "direfund_sebagian");
 
     const open = await db

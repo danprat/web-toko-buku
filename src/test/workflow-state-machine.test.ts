@@ -14,12 +14,14 @@ import {
   canTransitionProject,
   checkPerpusnasReadiness,
   computeLedgerWithRunningBalance,
+  computeSchedulablePayoutBalance,
   getLowestActivePrice,
   getPackageIncludedAddOns,
   hasDigitalLicenseActive,
   isBookPubliclyViewable,
   isBookPurchasable,
   isEntryWithinPeriodCutoff,
+  toWibIsoDate,
 } from "@/lib/domain/state-machine";
 import {
   bankAccounts,
@@ -256,5 +258,123 @@ describe("Workflow State Machines & Business Rules", () => {
     const kota = books.find((b) => b.slug === "kota-di-balik-hujan")!;
     expect(isBookPubliclyViewable(kota)).toBe(true);
     expect(isBookPurchasable(kota)).toBe(true);
+  });
+
+  it("clamps royalty & tax rates, uses WIB cutoff dates, and prevents double or retroactive payout", () => {
+    // 0%, 100%, and clamping out-of-range rates
+    expect(calculateRoyaltyAmount(50000, 2, 0)).toBe(0);
+    expect(calculateRoyaltyAmount(50000, 2, 100)).toBe(100000);
+    expect(calculateRoyaltyAmount(50000, 2, 150)).toBe(100000);
+    expect(calculateRoyaltyAmount(50000, 2, -10)).toBe(0);
+
+    expect(calculatePayoutNet(200000, 0)).toEqual({ gross: 200000, tax: 0, net: 200000 });
+    expect(calculatePayoutNet(200000, 150)).toEqual({ gross: 200000, tax: 200000, net: 0 });
+    expect(calculatePayoutNet(-5000, 10)).toEqual({ gross: 0, tax: 0, net: 0 });
+
+    // 2026-12-01T01:00:00+07:00 is 2026-11-30T18:00:00Z in UTC, but MUST be 2026-12-01 in WIB
+    const earlyDecWibMs = new Date("2026-12-01T01:00:00+07:00").getTime();
+    expect(toWibIsoDate(earlyDecWibMs)).toBe("2026-12-01");
+    expect(isEntryWithinPeriodCutoff(toWibIsoDate(earlyDecWibMs), "2026-11")).toBe(false);
+
+    const nov10Ms = new Date("2026-11-10T12:00:00+07:00").getTime();
+    const oct20Ms = new Date("2026-10-20T12:00:00+07:00").getTime();
+    const nov05Ms = new Date("2026-11-05T12:00:00+07:00").getTime();
+
+    // Payout Oct paid on Nov 5 still counts against Oct cutoff, not double-subtracted
+    const octWithPaid = computeSchedulablePayoutBalance(
+      [
+        { jumlah: 134400, createdAt: oct20Ms, tipe: "penyesuaian" },
+        { jumlah: -120000, createdAt: nov05Ms, tipe: "payout", payoutId: "PAY-202610-NADIA" },
+        { jumlah: 50000, createdAt: nov10Ms, tipe: "penjualan_cetak" },
+      ],
+      [
+        {
+          kode: "PAY-202610-NADIA",
+          periode: "2026-10",
+          totalBruto: 120000,
+          status: "dibayar",
+        },
+      ],
+      "2026-11",
+    );
+    expect(octWithPaid).toEqual({ skip: false, balance: 64400 });
+
+    // Existing diproses payout for 2026-11 reserves its balance so 2026-12 cannot double-payout
+    const decWhileNovProcessing = computeSchedulablePayoutBalance(
+      [
+        { jumlah: 150000, createdAt: nov10Ms, tipe: "penjualan_digital" },
+        { jumlah: 40000, createdAt: earlyDecWibMs, tipe: "penjualan_cetak" },
+      ],
+      [
+        {
+          kode: "PAY-202611-MIRA",
+          periode: "2026-11",
+          totalBruto: 150000,
+          status: "diproses",
+        },
+      ],
+      "2026-12",
+    );
+    expect(decWhileNovProcessing).toEqual({ skip: false, balance: 40000 });
+
+    // Retroactive generation for 2026-10 is blocked if 2026-11 is already diproses/dibayar
+    const retroactiveBlocked = computeSchedulablePayoutBalance(
+      [{ jumlah: 120000, createdAt: oct20Ms, tipe: "penyesuaian" }],
+      [
+        {
+          kode: "PAY-202611-MIRA",
+          periode: "2026-11",
+          totalBruto: 120000,
+          status: "diproses",
+        },
+      ],
+      "2026-10",
+    );
+    expect(retroactiveBlocked).toEqual({
+      skip: true,
+      balance: 0,
+      reason: "superseded_by_later_period",
+    });
+
+    // Negative balance from post-payout storno offsets next month's sales
+    const offsetAfterStorno = computeSchedulablePayoutBalance(
+      [
+        { jumlah: 100000, createdAt: oct20Ms, tipe: "penjualan_digital" },
+        { jumlah: -100000, createdAt: nov05Ms, tipe: "payout", payoutId: "PAY-202610-A" },
+        { jumlah: -30000, createdAt: nov10Ms, tipe: "storno" },
+        { jumlah: 140000, createdAt: earlyDecWibMs, tipe: "penjualan_digital" },
+      ],
+      [
+        { kode: "PAY-202610-A", periode: "2026-10", totalBruto: 100000, status: "dibayar" },
+      ],
+      "2026-12",
+    );
+    expect(offsetAfterStorno).toEqual({ skip: false, balance: 110000 });
+
+    // Same-day running balance sorts by createdAtMs even if UUID strings sort backwards
+    const sameDayByMs = computeLedgerWithRunningBalance([
+      {
+        id: "zzzz-sale-first",
+        date: "2026-11-28",
+        createdAtMs: 1000,
+        writer: "Nadia",
+        desc: "Penjualan",
+        type: "penjualan_cetak",
+        amount: 9600,
+      },
+      {
+        id: "aaaa-storno-second",
+        date: "2026-11-28",
+        createdAtMs: 2000,
+        writer: "Nadia",
+        desc: "Storno",
+        type: "storno",
+        amount: -9600,
+      },
+    ]);
+    expect(sameDayByMs[0]?.id).toBe("aaaa-storno-second");
+    expect(sameDayByMs[0]?.balance).toBe(0);
+    expect(sameDayByMs[1]?.id).toBe("zzzz-sale-first");
+    expect(sameDayByMs[1]?.balance).toBe(9600);
   });
 });

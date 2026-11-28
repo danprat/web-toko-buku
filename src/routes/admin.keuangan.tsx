@@ -2,6 +2,7 @@ import { requireAdminUser } from "@/lib/guard";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   CheckCircle2,
+  Eye,
   FileDown,
   Layers,
   Plus,
@@ -13,6 +14,9 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+
+import { readBerkas } from "@/functions/api/berkas";
+import { toWibIsoDate } from "@/lib/domain/state-machine";
 
 import { AdminShell } from "@/components/admin-shell";
 import { MetricCard } from "@/components/metric-card";
@@ -80,7 +84,8 @@ function FinancePage() {
     verifyAuthorBank,
   } = useAppStore();
 
-  const [payoutPeriod, setPayoutPeriod] = useState("2026-11");
+  const currentWibMonth = toWibIsoDate(Date.now()).slice(0, 7);
+  const [payoutPeriod, setPayoutPeriod] = useState(currentWibMonth);
   const [transferTarget, setTransferTarget] = useState<PayoutRecord | null>(null);
   const [rolloverTarget, setRolloverTarget] = useState<PayoutRecord | null>(null);
   const [rolloverReason, setRolloverReason] = useState("");
@@ -95,14 +100,68 @@ function FinancePage() {
   const [ledgerPeriod, setLedgerPeriod] = useState("Semua");
 
   const [adjOpen, setAdjOpen] = useState(false);
-  const [adjWriter, setAdjWriter] = useState("Nadia Pramesti");
+  const [adjWriterKey, setAdjWriterKey] = useState("");
   const [adjAmount, setAdjAmount] = useState("");
   const [adjDesc, setAdjDesc] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [proofPreview, setProofPreview] = useState<{
+    title: string;
+    url: string;
+    contentType: string;
+    fileName: string;
+  } | null>(null);
 
+  const writerOptions = useMemo(
+    () =>
+      state.authorProfiles.map((a) => ({
+        key: a.userId ?? a.name,
+        userId: a.userId,
+        name: a.name,
+      })),
+    [state.authorProfiles],
+  );
+  const effectiveAdjWriterKey = adjWriterKey || writerOptions[0]?.key || "";
   const allWriters = useMemo(
     () => Array.from(new Set(state.authorProfiles.map((a) => a.name))),
     [state.authorProfiles],
   );
+
+  const availablePeriods = useMemo(() => {
+    const set = new Set<string>();
+    const [yStr, mStr] = currentWibMonth.split("-");
+    const baseYear = Number(yStr) || 2026;
+    const baseMonth = Number(mStr) || 11;
+    for (let offset = -6; offset <= 1; offset++) {
+      const d = new Date(Date.UTC(baseYear, baseMonth - 1 + offset, 1));
+      set.add(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`);
+    }
+    for (const p of state.payouts) {
+      if (/^\d{4}-\d{2}$/.test(p.period)) set.add(p.period);
+    }
+    for (const e of state.royaltyLedger) {
+      if (/^\d{4}-\d{2}/.test(e.date)) set.add(e.date.slice(0, 7));
+    }
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [currentWibMonth, state.payouts, state.royaltyLedger]);
+
+  const openProofPreview = async (title: string, key: string) => {
+    try {
+      const res = await readBerkas({ data: { key } });
+      if (!res.ok || !res.dataBase64) {
+        toast.error(res.message ?? "Gagal memuat bukti transfer.");
+        return;
+      }
+      const contentType = res.contentType ?? "application/octet-stream";
+      setProofPreview({
+        title,
+        url: `data:${contentType};base64,${res.dataBase64}`,
+        contentType,
+        fileName: res.fileName ?? "bukti-transfer",
+      });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Gagal memuat bukti transfer.");
+    }
+  };
 
   // Semua angka dihitung LIVE dari store (tidak ada angka hardcoded)
   const totalRoyaltyDebt = useMemo(
@@ -171,7 +230,12 @@ function FinancePage() {
             (ledgerType === "Semua" || entry.type === ledgerType) &&
             (ledgerPeriod === "Semua" || entry.date.startsWith(ledgerPeriod)),
         )
-        .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)),
+        .sort((a, b) => {
+          if (a.createdAtMs !== undefined && b.createdAtMs !== undefined && a.createdAtMs !== b.createdAtMs) {
+            return b.createdAtMs - a.createdAtMs;
+          }
+          return b.date.localeCompare(a.date) || b.id.localeCompare(a.id);
+        }),
     [state.royaltyLedger, ledgerWriter, ledgerType, ledgerPeriod],
   );
 
@@ -243,9 +307,11 @@ function FinancePage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="2026-12">2026-12</SelectItem>
-                    <SelectItem value="2026-11">2026-11</SelectItem>
-                    <SelectItem value="2026-10">2026-10</SelectItem>
+                    {availablePeriods.map((period) => (
+                      <SelectItem key={period} value={period}>
+                        {period}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </label>
@@ -265,9 +331,14 @@ function FinancePage() {
               </Button>
               <Button
                 className="h-10"
-                onClick={() => {
-                  void generatePayoutsForPeriod(payoutPeriod).then((res) => {
-                    if (res.created === 0 && res.rolledOver === 0) {
+                disabled={submitting}
+                onClick={async () => {
+                  setSubmitting(true);
+                  try {
+                    const res = await generatePayoutsForPeriod(payoutPeriod);
+                    if (!res.ok) {
+                      toast.error(res.message);
+                    } else if (res.created === 0 && res.rolledOver === 0) {
                       toast.info(
                         `Proposal periode ${payoutPeriod} sudah lengkap atau tidak ada saldo baru.`,
                       );
@@ -276,7 +347,11 @@ function FinancePage() {
                         description: `${res.created} siap transfer · ${res.rolledOver} rolled over (di bawah ambang / rekening belum diverifikasi).`,
                       });
                     }
-                  });
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : "Gagal generate payout.");
+                  } finally {
+                    setSubmitting(false);
+                  }
                 }}
               >
                 <FileDown aria-hidden="true" /> Generate payout {payoutPeriod}
@@ -307,7 +382,11 @@ function FinancePage() {
                   </TableRow>
                 ) : (
                   periodPayouts.map((proposal) => {
-                    const authorProf = state.authorProfiles.find((a) => a.name === proposal.writer);
+                    const authorProf = state.authorProfiles.find((a) =>
+                      a.userId && proposal.userId
+                        ? a.userId === proposal.userId
+                        : a.name === proposal.writer,
+                    );
                     const bankOk = Boolean(authorProf?.bankVerified);
                     return (
                       <TableRow key={proposal.id}>
@@ -361,9 +440,26 @@ function FinancePage() {
                               </Button>
                             </div>
                           ) : (
-                            <span className="text-xs text-muted-foreground">
-                              {proposal.paidAt ? formatDate(proposal.paidAt) : "Ditunda"}
-                            </span>
+                            <div className="flex items-center justify-end gap-2">
+                              <span className="text-xs text-muted-foreground">
+                                {proposal.paidAt ? formatDate(proposal.paidAt) : "Ditunda"}
+                              </span>
+                              {proposal.status === "Dibayar" && proposal.proofKey && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-8 px-2.5 text-xs"
+                                  onClick={() =>
+                                    void openProofPreview(
+                                      `Bukti Payout ${proposal.id}`,
+                                      proposal.proofKey!,
+                                    )
+                                  }
+                                >
+                                  <Eye className="size-3.5" aria-hidden="true" /> Bukti
+                                </Button>
+                              )}
+                            </div>
                           )}
                         </TableCell>
                       </TableRow>
@@ -398,8 +494,11 @@ function FinancePage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Semua">Semua periode</SelectItem>
-                  <SelectItem value="2026-11">Nov 2026</SelectItem>
-                  <SelectItem value="2026-10">Okt 2026</SelectItem>
+                  {availablePeriods.map((period) => (
+                    <SelectItem key={period} value={period}>
+                      {period}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
               <Select
@@ -559,7 +658,7 @@ function FinancePage() {
               </TableHeader>
               <TableBody>
                 {state.authorProfiles.map((author) => (
-                  <TableRow key={author.name}>
+                  <TableRow key={author.userId ?? author.name}>
                     <TableCell>
                       <p className="font-medium">{author.name}</p>
                       <p className="text-xs text-muted-foreground">
@@ -593,9 +692,21 @@ function FinancePage() {
                           size="sm"
                           variant="outline"
                           className="h-9"
-                          onClick={() => {
-                            verifyAuthorBank(author.name, false);
-                            toast.info(`Status verifikasi rekening ${author.name} dicabut.`);
+                          disabled={submitting}
+                          onClick={async () => {
+                            setSubmitting(true);
+                            try {
+                              const res = await verifyAuthorBank(author.name, false, author.userId);
+                              if (!res.ok) {
+                                toast.error(res.message);
+                              } else {
+                                toast.info(`Status verifikasi rekening ${author.name} dicabut.`);
+                              }
+                            } catch (err) {
+                              toast.error(err instanceof Error ? err.message : "Gagal memproses.");
+                            } finally {
+                              setSubmitting(false);
+                            }
                           }}
                         >
                           Cabut verifikasi
@@ -604,12 +715,24 @@ function FinancePage() {
                         <Button
                           size="sm"
                           className="h-9"
-                          disabled={!author.bankNumber}
-                          onClick={() => {
-                            verifyAuthorBank(author.name, true);
-                            toast.success(`Rekening ${author.name} terverifikasi`, {
-                              description: "Payout royalti penulis ini sekarang dapat ditransfer.",
-                            });
+                          disabled={!author.bankNumber || submitting}
+                          onClick={async () => {
+                            setSubmitting(true);
+                            try {
+                              const res = await verifyAuthorBank(author.name, true, author.userId);
+                              if (!res.ok) {
+                                toast.error(res.message);
+                              } else {
+                                toast.success(`Rekening ${author.name} terverifikasi`, {
+                                  description:
+                                    "Payout royalti penulis ini sekarang dapat ditransfer.",
+                                });
+                              }
+                            } catch (err) {
+                              toast.error(err instanceof Error ? err.message : "Gagal memproses.");
+                            } finally {
+                              setSubmitting(false);
+                            }
                           }}
                         >
                           <ShieldCheck className="size-3.5" aria-hidden="true" /> Verifikasi
@@ -722,6 +845,7 @@ function FinancePage() {
                 <input
                   id="payout-proof"
                   type="file"
+                  accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
                   onChange={(event) => setTransferProof(event.target.files?.[0] ?? null)}
                   className="mt-1.5 w-full text-sm text-muted-foreground file:mr-3 file:h-10 file:border-0 file:bg-secondary file:px-4 file:text-sm file:font-medium"
                 />
@@ -744,18 +868,28 @@ function FinancePage() {
             </Button>
             <Button
               className="h-11"
-              disabled={!transferProof || !rekeningChecked}
-              onClick={() => {
-                if (transferTarget) {
-                  void markPayoutPaid(transferTarget.id, transferProof ?? undefined);
+              disabled={!transferProof || !rekeningChecked || submitting}
+              onClick={async () => {
+                if (!transferTarget || !transferProof) return;
+                setSubmitting(true);
+                try {
+                  const res = await markPayoutPaid(transferTarget.id, transferProof);
+                  if (!res.ok) {
+                    toast.error(res.message);
+                    return;
+                  }
+                  setTransferTarget(null);
+                  setTransferProof(null);
+                  setRekeningChecked(false);
+                  toast.success("Payout ditandai dibayar", {
+                    description:
+                      "Bukti tersimpan, entri ledger payout dibuat, dan hutang royalti otomatis berkurang.",
+                  });
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "Gagal menandai payout dibayar.");
+                } finally {
+                  setSubmitting(false);
                 }
-                setTransferTarget(null);
-                setTransferProof(null);
-                setRekeningChecked(false);
-                toast.success("Payout ditandai dibayar", {
-                  description:
-                    "Bukti tersimpan, entri ledger payout dibuat, dan hutang royalti otomatis berkurang.",
-                });
               }}
             >
               Transfer &amp; tandai dibayar
@@ -793,17 +927,27 @@ function FinancePage() {
             </Button>
             <Button
               className="h-11"
-              disabled={!rolloverReason.trim()}
-              onClick={() => {
-                if (rolloverTarget) {
-                  markPayoutRolledOver(rolloverTarget.id, rolloverReason.trim());
+              disabled={!rolloverReason.trim() || submitting}
+              onClick={async () => {
+                if (!rolloverTarget) return;
+                setSubmitting(true);
+                try {
+                  const res = await markPayoutRolledOver(rolloverTarget.id, rolloverReason.trim());
+                  if (!res.ok) {
+                    toast.error(res.message);
+                    return;
+                  }
+                  setRolloverTarget(null);
+                  setRolloverReason("");
+                  toast.info("Roll-over dicatat", {
+                    description:
+                      "Status menjadi 'Rolled over' dan saldo tetap di ledger untuk periode berikutnya.",
+                  });
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "Gagal mencatat roll-over.");
+                } finally {
+                  setSubmitting(false);
                 }
-                setRolloverTarget(null);
-                setRolloverReason("");
-                toast.info("Roll-over dicatat", {
-                  description:
-                    "Status menjadi 'Rolled over' dan saldo tetap di ledger untuk periode berikutnya.",
-                });
               }}
             >
               Roll-over ke periode berikutnya
@@ -837,6 +981,7 @@ function FinancePage() {
                 <input
                   id="refund-proof-file"
                   type="file"
+                  accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
                   onChange={(e) => setRefundProof(e.target.files?.[0] ?? null)}
                   className="mt-1.5 w-full text-sm text-muted-foreground file:mr-3 file:h-10 file:border-0 file:bg-secondary file:px-4 file:text-sm file:font-medium"
                 />
@@ -849,13 +994,24 @@ function FinancePage() {
             </Button>
             <Button
               className="h-11"
-              disabled={!refundProof}
-              onClick={() => {
-                if (refundTarget) {
-                  void completeRefund(refundTarget.code, refundProof ?? undefined);
+              disabled={!refundProof || submitting}
+              onClick={async () => {
+                if (!refundTarget || !refundProof) return;
+                setSubmitting(true);
+                try {
+                  const res = await completeRefund(refundTarget.code, refundProof);
+                  if (!res.ok) {
+                    toast.error(res.message);
+                    return;
+                  }
+                  setRefundTarget(null);
+                  setRefundProof(null);
+                  toast.success("Refund selesai & bukti transfer tersimpan");
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "Gagal menyelesaikan refund.");
+                } finally {
+                  setSubmitting(false);
                 }
-                setRefundTarget(null);
-                toast.success("Refund selesai & bukti transfer tersimpan");
               }}
             >
               <CheckCircle2 aria-hidden="true" /> Tandai refund selesai
@@ -876,14 +1032,14 @@ function FinancePage() {
           <div className="space-y-4">
             <div>
               <Label htmlFor="adj-writer">Penulis</Label>
-              <Select value={adjWriter} onValueChange={setAdjWriter}>
+              <Select value={effectiveAdjWriterKey} onValueChange={setAdjWriterKey}>
                 <SelectTrigger id="adj-writer" className="mt-1.5 h-11 w-full">
-                  <SelectValue />
+                  <SelectValue placeholder="Pilih penulis" />
                 </SelectTrigger>
                 <SelectContent>
-                  {allWriters.map((w) => (
-                    <SelectItem key={w} value={w}>
-                      {w}
+                  {writerOptions.map((w) => (
+                    <SelectItem key={w.key} value={w.key}>
+                      {w.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -916,18 +1072,69 @@ function FinancePage() {
             </Button>
             <Button
               className="h-11"
-              disabled={!adjDesc.trim() || !Number(adjAmount)}
-              onClick={() => {
-                addManualLedgerAdjustment(adjWriter, Number(adjAmount), adjDesc.trim());
-                setAdjOpen(false);
-                setAdjAmount("");
-                setAdjDesc("");
-                toast.success("Entri penyesuaian ditambahkan ke ledger");
+              disabled={!effectiveAdjWriterKey || !adjDesc.trim() || !Number(adjAmount) || submitting}
+              onClick={async () => {
+                const target = writerOptions.find((w) => w.key === effectiveAdjWriterKey);
+                if (!target) return;
+                setSubmitting(true);
+                try {
+                  const res = await addManualLedgerAdjustment(
+                    target.name,
+                    Number(adjAmount),
+                    adjDesc.trim(),
+                    target.userId,
+                  );
+                  if (!res.ok) {
+                    toast.error(res.message);
+                    return;
+                  }
+                  setAdjOpen(false);
+                  setAdjAmount("");
+                  setAdjDesc("");
+                  toast.success("Entri penyesuaian ditambahkan ke ledger");
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "Gagal menyimpan penyesuaian.");
+                } finally {
+                  setSubmitting(false);
+                }
               }}
             >
               Simpan entri ledger
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal pratinjau bukti transfer payout */}
+      <Dialog open={Boolean(proofPreview)} onOpenChange={(open) => !open && setProofPreview(null)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{proofPreview?.title ?? "Bukti transfer"}</DialogTitle>
+            <DialogDescription>{proofPreview?.fileName}</DialogDescription>
+          </DialogHeader>
+          {proofPreview &&
+            (proofPreview.contentType.startsWith("image/") ? (
+              <img
+                src={proofPreview.url}
+                alt={proofPreview.title}
+                className="max-h-[65vh] w-full rounded border border-border object-contain"
+              />
+            ) : (
+              <div className="space-y-3">
+                <iframe
+                  src={proofPreview.url}
+                  title={proofPreview.title}
+                  className="h-96 w-full rounded border border-border"
+                />
+                <a
+                  href={proofPreview.url}
+                  download={proofPreview.fileName}
+                  className="inline-flex text-sm font-medium text-primary hover:underline"
+                >
+                  Unduh berkas ({proofPreview.fileName})
+                </a>
+              </div>
+            ))}
         </DialogContent>
       </Dialog>
     </AdminShell>

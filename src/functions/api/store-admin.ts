@@ -2,7 +2,7 @@
 // CRUD paket/add-on/rekening, dan update settings skalar.
 
 import { createServerFn } from "@tanstack/react-start";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, or } from "drizzle-orm";
 import { z } from "zod";
 import { canActivateFormat, slugify } from "@/lib/domain/state-machine";
 import type { BankAccount, PublishingAddOn, PublishingPackage } from "@/lib/publishing-data";
@@ -56,7 +56,7 @@ const bookSchema = z.object({
     isbnCetak: z.string().optional(),
     isbnDigital: z.string().optional(),
     status: z.enum(["draft", "pra_terbit", "terbit", "arsip"]),
-    royaltyRate: z.object({ cetak: z.number(), digital: z.number() }),
+    royaltyRate: z.object({ cetak: z.number().min(0).max(100), digital: z.number().min(0).max(100) }),
     formats: z.array(bookFormatSchema),
   }),
 });
@@ -82,8 +82,23 @@ async function persistBook(db: Db, input: BookInput, adminId: string, now: numbe
   }
 
   const [existing] = await db.select().from(bukuToko).where(eq(bukuToko.slug, input.slug)).limit(1);
+  let resolvedProyekId: string | null = existing?.proyekId ?? null;
+  if (input.proyekId) {
+    const [proyekRow] = await db
+      .select({ id: proyekBuku.id })
+      .from(proyekBuku)
+      .where(
+        or(eq(proyekBuku.id, input.proyekId), eq(proyekBuku.kode, input.proyekId.toUpperCase())),
+      )
+      .limit(1);
+    if (proyekRow) resolvedProyekId = proyekRow.id;
+  }
+
+  const cetakRate = Math.round(input.royaltyRate.cetak);
+  const digitalRate = Math.round(input.royaltyRate.digital);
+
   const bukuValues = {
-    ...(input.proyekId ? { proyekId: input.proyekId } : {}),
+    ...(resolvedProyekId ? { proyekId: resolvedProyekId } : {}),
     judul: input.title,
     penulis: input.author,
     penerbit: input.publisher || SETTINGS_DEFAULTS.brandName,
@@ -99,8 +114,8 @@ async function persistBook(db: Db, input: BookInput, adminId: string, now: numbe
     halaman: input.pages ?? null,
     dimensi: input.dimensions ?? null,
     status: input.status,
-    royaltiCetak: input.royaltyRate.cetak,
-    royaltiDigital: input.royaltyRate.digital,
+    royaltiCetak: cetakRate,
+    royaltiDigital: digitalRate,
     ...(input.status === "terbit" && !existing?.terbitAt ? { terbitAt: now } : {}),
     updatedAt: now,
   };
@@ -116,6 +131,13 @@ async function persistBook(db: Db, input: BookInput, adminId: string, now: numbe
       .returning();
     if (!created) return { ok: false, message: "Gagal menyimpan buku." };
     bukuId = created.id;
+  }
+
+  if (resolvedProyekId) {
+    await db
+      .update(proyekBuku)
+      .set({ royaltiCetak: cetakRate, royaltiDigital: digitalRate, updatedAt: now })
+      .where(eq(proyekBuku.id, resolvedProyekId));
   }
 
   // Upsert per format — JANGAN hapus format yang sudah direferensikan
@@ -265,7 +287,11 @@ export const publishProjectToStore = createServerFn({ method: "POST" })
     const db = await getDb();
     const input = data.book;
     const proyekId = input.proyekId ?? "";
-    const [proyek] = await db.select().from(proyekBuku).where(eq(proyekBuku.id, proyekId)).limit(1);
+    const [proyek] = await db
+      .select()
+      .from(proyekBuku)
+      .where(or(eq(proyekBuku.id, proyekId), eq(proyekBuku.kode, proyekId.toUpperCase())))
+      .limit(1);
     if (!proyek) return { ok: false, message: "Proyek tidak ditemukan." };
 
     const activeFormats = input.formats.filter((f) => f.active);
@@ -341,8 +367,37 @@ export const updatePlatformSettings = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<{ ok: boolean; message: string }> => {
     const admin = await requireAdmin();
     const db = await getDb();
-    await updateSettings(db, data);
-    await audit(db, { userId: admin.id, aksi: "update_settings", entitas: "pengaturan", payload: data });
+    const sanitized: Record<string, unknown> = { ...data };
+    const clampPct = (v: unknown) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : undefined;
+    };
+    for (const key of ["defaultRoyaltyCetak", "defaultRoyaltyDigital", "taxRate"] as const) {
+      if (key in sanitized) {
+        const clamped = clampPct(sanitized[key]);
+        if (clamped !== undefined) sanitized[key] = clamped;
+        else delete sanitized[key];
+      }
+    }
+    if ("minPayout" in sanitized) {
+      const n = Number(sanitized["minPayout"]);
+      if (Number.isFinite(n)) sanitized["minPayout"] = Math.max(0, Math.round(n));
+      else delete sanitized["minPayout"];
+    }
+    await updateSettings(db, sanitized);
+
+    const paketPatch: Partial<{ royaltiCetak: number; royaltiDigital: number; updatedAt: number }> = {};
+    if (typeof sanitized["defaultRoyaltyCetak"] === "number") {
+      paketPatch.royaltiCetak = sanitized["defaultRoyaltyCetak"];
+    }
+    if (typeof sanitized["defaultRoyaltyDigital"] === "number") {
+      paketPatch.royaltiDigital = sanitized["defaultRoyaltyDigital"];
+    }
+    if (Object.keys(paketPatch).length > 0) {
+      await db.update(paketTable).set({ ...paketPatch, updatedAt: Date.now() });
+    }
+
+    await audit(db, { userId: admin.id, aksi: "update_settings", entitas: "pengaturan", payload: sanitized });
     return { ok: true, message: "Pengaturan tersimpan." };
   });
 
@@ -351,6 +406,7 @@ export const syncPackages = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<{ ok: boolean; message: string }> => {
     await requireAdmin();
     const db = await getDb();
+    const settings = await getSettings(db);
     const rows = data as PublishingPackage[];
     const now = Date.now();
     await db.delete(paketTable);
@@ -362,8 +418,8 @@ export const syncPackages = createServerFn({ method: "POST" })
         harga: p.price,
         fitur: p.features,
         eksemplarCetak: p.exemplarCopies,
-        royaltiCetak: SETTINGS_DEFAULTS.defaultRoyaltyCetak,
-        royaltiDigital: SETTINGS_DEFAULTS.defaultRoyaltyDigital,
+        royaltiCetak: settings.defaultRoyaltyCetak,
+        royaltiDigital: settings.defaultRoyaltyDigital,
         includedAddons: p.includedAddOns,
         populer: p.popular === true,
         urutan: i,

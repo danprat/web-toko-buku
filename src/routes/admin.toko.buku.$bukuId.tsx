@@ -369,8 +369,14 @@ function BookFormPage() {
           : existingBook?.publishedAt,
       status,
       royaltyRate: {
-        cetak: Math.max(0, Number(royaltyCetak) || state.settings.defaultRoyaltyCetak),
-        digital: Math.max(0, Number(royaltyDigital) || state.settings.defaultRoyaltyDigital),
+        cetak:
+          royaltyCetak.trim() === ""
+            ? state.settings.defaultRoyaltyCetak
+            : Math.min(100, Math.max(0, Math.round(Number(royaltyCetak)))),
+        digital:
+          royaltyDigital.trim() === ""
+            ? state.settings.defaultRoyaltyDigital
+            : Math.min(100, Math.max(0, Math.round(Number(royaltyDigital)))),
       },
       formats: effectiveFormats,
     };

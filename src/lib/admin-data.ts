@@ -525,6 +525,7 @@ export type PayoutStatus = "Menunggu transfer" | "Dibayar" | "Rolled over";
 
 export type PayoutRecord = {
   id: string;
+  userId?: string;
   period: string;
   writer: string;
   balance: number;
@@ -534,6 +535,7 @@ export type PayoutRecord = {
   status: PayoutStatus;
   paidAt?: string;
   proofFile?: string;
+  proofKey?: string;
   rolloverReason?: string;
 };
 

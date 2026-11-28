@@ -35,22 +35,34 @@ export const Route = createFileRoute("/penulis/royalti")({
 
 function RoyaltyPage() {
   const { state } = useAppStore();
+  const userId = state.user?.id;
   const writerName = state.user?.nama ?? "";
 
-  const myEntries = state.royaltyLedger.filter((e) => e.writer === writerName);
+  const myEntries = state.royaltyLedger.filter((e) =>
+    userId && e.userId ? e.userId === userId : e.writer === writerName,
+  );
   const ledgerWithBalance = computeLedgerWithRunningBalance(myEntries);
   const totalBalance = myEntries.reduce((sum, e) => sum + e.amount, 0);
 
-  const myPayouts = state.payouts.filter((p) => p.writer === writerName);
+  const myPayouts = state.payouts.filter((p) =>
+    userId && p.userId ? p.userId === userId : p.writer === writerName,
+  );
   const processingAmount = myPayouts
     .filter((p) => p.status === "Menunggu transfer")
     .reduce((sum, p) => sum + p.balance, 0);
   const availableBalance = totalBalance - processingAmount;
 
   const minPayout = state.settings.minPayout;
-  const percent = Math.max(0, Math.min(100, Math.round((totalBalance / minPayout) * 100)));
+  const percent =
+    minPayout <= 0
+      ? availableBalance > 0
+        ? 100
+        : 0
+      : Math.max(0, Math.min(100, Math.round((availableBalance / minPayout) * 100)));
 
-  const profile = state.authorProfiles.find((a) => a.name === writerName);
+  const profile = state.authorProfiles.find((a) =>
+    userId && a.userId ? a.userId === userId : a.name === writerName,
+  );
 
   return (
     <AuthorShell title="Royalti">
@@ -80,11 +92,11 @@ function RoyaltyPage() {
             aria-label={`Progress menuju minimum payout ${percent} persen`}
           />
           <p className="mt-2 text-xs text-muted-foreground">
-            {totalBalance < 0
-              ? `Saldo negatif ${formatRupiah(totalBalance)} akibat storno — otomatis dipotong dari penjualan berikutnya.`
-              : totalBalance >= minPayout
+            {availableBalance < 0
+              ? `Saldo negatif ${formatRupiah(availableBalance)} akibat storno — otomatis dipotong dari penjualan berikutnya.`
+              : availableBalance >= minPayout
                 ? `${percent}% — ambang terpenuhi untuk payout periode ini.`
-                : `${percent}% — kurang ${formatRupiah(minPayout - totalBalance)} menuju ambang payout.`}
+                : `${percent}% — kurang ${formatRupiah(minPayout - availableBalance)} menuju ambang payout.`}
           </p>
           {profile && !profile.bankVerified && (
             <p className="mt-3 rounded-md bg-warning/10 p-2.5 text-xs text-warning">

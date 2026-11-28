@@ -9,8 +9,12 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, getR2 } from "../../server/db";
 import { requireUser } from "../../server/auth";
-import { proyekBuku } from "../../server/schema";
-import { invoice as invoiceTable, pembayaran as pembayaranTable } from "../../server/schema";
+import {
+  invoice as invoiceTable,
+  payoutRoyalti,
+  pembayaran as pembayaranTable,
+  proyekBuku,
+} from "../../server/schema";
 
 const MAX_BERKAS_BYTES = 55 * 1024 * 1024;
 
@@ -80,6 +84,15 @@ async function bolehAkses(userId: string, isAdmin: boolean, key: string): Promis
       .where(eq(proyekBuku.kode, kode))
       .limit(1);
     return proyek?.userId === userId;
+  }
+
+  if (key.startsWith("payout-proofs/")) {
+    const [payout] = await db
+      .select({ userId: payoutRoyalti.userId })
+      .from(payoutRoyalti)
+      .where(eq(payoutRoyalti.buktiTransferPath, key))
+      .limit(1);
+    return payout?.userId === userId;
   }
 
   return false;

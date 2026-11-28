@@ -119,8 +119,8 @@ export const getAuthorState = createServerFn({ method: "GET" }).handler(async ()
   return {
     user,
     projects: composeProjectsFrom(rows, ({ writer }) => writer.id === user.id),
-    ledger: composeLedgerFrom(rows, (_l, writer) => writer === user.nama),
-    payouts: composePayoutsFrom(rows, (_p, writer) => writer === user.nama),
+    ledger: composeLedgerFrom(rows, (l) => l.userId === user.id),
+    payouts: composePayoutsFrom(rows, (p) => p.userId === user.id),
     profile: composeAuthorProfile(
       rows.userRows.find((u) => u.id === user.id)!,
       rows.profileRows.find((p) => p.userId === user.id) ?? null,

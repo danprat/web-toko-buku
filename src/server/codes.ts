@@ -56,13 +56,16 @@ export async function kodeRefund(db: Db, d = new Date()): Promise<string> {
 }
 
 export async function kodePayout(db: Db, periode: string, nama: string): Promise<string> {
-  const seq = await nextSeq(db, `pay:${periode}:${nama}`);
-  return `PAY-${periode.replace("-", "")}-${nama
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-zA-Z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .toUpperCase()}`;
+  const slug =
+    nama
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-zA-Z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .toUpperCase() || "PENULIS";
+  const base = `PAY-${periode.replace("-", "")}-${slug}`;
+  const seq = await nextSeq(db, `pay:${periode}:${slug}`);
+  return seq > 1 ? `${base}-${seq}` : base;
 }
 
 export async function kodeEksemplar(db: Db, d = new Date()): Promise<string> {

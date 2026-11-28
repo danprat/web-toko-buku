@@ -4,6 +4,7 @@
 
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocation } from "@tanstack/react-router";
 import type { AdminOrder, IsbnRecord, OrderStatus, PayoutRecord, RefundRecord, VerificationItem } from "@/lib/admin-data";
 import type { AppNotification } from "@/lib/domain/enums";
 import type { AuthorProfile, AuthorProject, RoyaltyLedgerEntry } from "@/lib/author-data";
@@ -269,8 +270,8 @@ type AppStoreContextValue = {
   markPayoutPaid: (payoutId: string, file?: File) => Promise<{ ok: boolean; message: string }>;
   markPayoutRolledOver: (payoutId: string, reason: string) => Promise<{ ok: boolean; message: string }>;
   completeRefund: (refundCode: string, file?: File) => Promise<{ ok: boolean; message: string }>;
-  addManualLedgerAdjustment: (writer: string, amount: number, desc: string) => Promise<{ ok: boolean; message: string }>;
-  verifyAuthorBank: (writer: string, verified: boolean) => Promise<{ ok: boolean; message: string }>;
+  addManualLedgerAdjustment: (writer: string, amount: number, desc: string, userId?: string) => Promise<{ ok: boolean; message: string }>;
+  verifyAuthorBank: (writer: string, verified: boolean, userId?: string) => Promise<{ ok: boolean; message: string }>;
   updateSettings: (patch: Partial<PlatformSettingsLike>) => Promise<{ ok: boolean; message: string }>;
 };
 
@@ -278,6 +279,8 @@ const AppStoreContext = createContext<AppStoreContextValue | null>(null);
 
 export function AppStoreProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
+  const location = useLocation();
+  const isAdminRoute = location.pathname.startsWith("/admin");
   const [cart, setCartState] = useState<CartItem[]>([]);
 
   const catalog = useQuery<PublicCatalog>({
@@ -304,7 +307,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   const settings: PlatformSettingsLike = useMemo(() => {
     const cat = catalog.data;
     const adminSettings = admin.data && "settings" in admin.data ? admin.data.settings : undefined;
-    if (adminSettings) return adminSettings;
+    if (isAdminRoute && adminSettings) return adminSettings;
     return {
       packages: cat?.packages ?? [],
       addOns: cat?.addOns ?? [],
@@ -323,31 +326,35 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       legalText: cat?.legalText ?? "",
       faqText: cat?.faqText ?? "",
     };
-  }, [catalog.data, admin.data]);
+  }, [catalog.data, admin.data, isAdminRoute]);
 
   const state = useMemo<AppState>(() => {
     const readerData = reader.data && "user" in reader.data && reader.data.user ? reader.data : null;
     const authorData = author.data && "user" in author.data && author.data.user ? author.data : null;
     const adminData = admin.data && "user" in admin.data && admin.data.user ? admin.data : null;
     return {
-      user: readerData?.user ?? null,
+      user: readerData?.user ?? adminData?.user ?? authorData?.user ?? null,
       cart,
       books: catalog.data?.books ?? [],
-      projects: authorData?.projects ?? adminData?.projects ?? [],
-      orders: adminData?.orders ?? readerData?.orders ?? [],
+      projects: isAdminRoute ? (adminData?.projects ?? []) : (authorData?.projects ?? []),
+      orders: isAdminRoute ? (adminData?.orders ?? []) : (readerData?.orders ?? []),
       verifications: adminData?.verifications ?? [],
-      licenses: readerData?.licenses ?? adminData?.licenses ?? [],
+      licenses: isAdminRoute ? (adminData?.licenses ?? []) : (readerData?.licenses ?? []),
       isbnRecords: adminData?.isbnRecords ?? [],
-      royaltyLedger: authorData?.ledger ?? adminData?.ledger ?? [],
-      payouts: authorData?.payouts ?? adminData?.payouts ?? [],
+      royaltyLedger: isAdminRoute ? (adminData?.ledger ?? []) : (authorData?.ledger ?? []),
+      payouts: isAdminRoute ? (adminData?.payouts ?? []) : (authorData?.payouts ?? []),
       refunds: adminData?.refunds ?? [],
-      authorProfiles: authorData?.profile
-        ? [authorData.profile]
-        : (adminData?.authorProfiles ?? []),
-      notifications: adminData?.notifications ?? authorData?.notifications ?? readerData?.notifications ?? [],
+      authorProfiles: isAdminRoute
+        ? (adminData?.authorProfiles ?? [])
+        : authorData?.profile
+          ? [authorData.profile]
+          : [],
+      notifications: isAdminRoute
+        ? (adminData?.notifications ?? [])
+        : (authorData?.notifications ?? readerData?.notifications ?? []),
       settings,
     };
-  }, [catalog.data, reader.data, author.data, admin.data, cart, settings]);
+  }, [catalog.data, reader.data, author.data, admin.data, cart, settings, isAdminRoute]);
 
   const ready = catalog.isSuccess;
 
@@ -974,8 +981,13 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const addManualLedgerAdjustmentAction = useCallback(
-    async (writer: string, amount: number, desc: string) => {
-      const result = await addManualLedgerAdjustment({ writerName: writer, amount, desc });
+    async (writer: string, amount: number, desc: string, userId?: string) => {
+      const result = await addManualLedgerAdjustment({
+        writerName: writer,
+        ...(userId ? { userId } : {}),
+        amount,
+        desc,
+      });
       await invalidate();
       return result;
     },
@@ -983,8 +995,12 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const verifyAuthorBankAction = useCallback(
-    async (writer: string, verified: boolean) => {
-      const result = await verifyAuthorBank({ writerName: writer, verified });
+    async (writer: string, verified: boolean, userId?: string) => {
+      const result = await verifyAuthorBank({
+        writerName: writer,
+        ...(userId ? { userId } : {}),
+        verified,
+      });
       await invalidate();
       return result;
     },
