@@ -408,6 +408,39 @@ export const lisensiDigital = sqliteTable(
   (t) => [index("idx_lisensi_user").on(t.userId)],
 );
 
+// Riwayat versi file master per format buku (upload ulang tidak menimpa jejak).
+export const masterVersi = sqliteTable(
+  "master_versi",
+  {
+    id: uuid(),
+    formatBukuId: text("format_buku_id")
+      .notNull()
+      .references(() => formatBuku.id),
+    path: text("path").notNull(),
+    versiNo: integer("versi_no").notNull().default(1),
+    ukuran: integer("ukuran"),
+    uploadedBy: text("uploaded_by"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("idx_master_versi_format").on(t.formatBukuId)],
+);
+
+// Log setiap unduhan lisensi: lisensi mana, versi file berapa, kapan.
+export const lisensiUnduhan = sqliteTable(
+  "lisensi_unduhan",
+  {
+    id: uuid(),
+    lisensiId: text("lisensi_id")
+      .notNull()
+      .references(() => lisensiDigital.id),
+    versiNo: integer("versi_no").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("idx_lisensi_unduhan").on(t.lisensiId)],
+);
+
 export const komplain = sqliteTable("komplain", {
   id: uuid(),
   pesananId: text("pesanan_id")

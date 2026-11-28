@@ -311,7 +311,7 @@ function BookDetailPage() {
                             {formatName === "Cetak"
                               ? "Cetak print-on-demand (POD)"
                               : formatName === "PDF"
-                                ? "E-book PDF ber-watermark"
+                                ? "E-book PDF dengan kode lisensi"
                                 : "E-book EPUB untuk e-reader"}
                           </span>
                         </div>
@@ -405,8 +405,8 @@ function BookDetailPage() {
                             </span>
                           ) : (
                             <span className="mt-3 inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                              <Droplets className="size-3.5" aria-hidden="true" /> Ber-watermark
-                              pembeli
+                              <Droplets className="size-3.5" aria-hidden="true" /> Kode lisensi
+                              per pembeli
                             </span>
                           )}
                         </button>
@@ -513,8 +513,8 @@ function BookDetailPage() {
               </li>
               <li className="flex gap-2.5">
                 <Check className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
-                Setiap halaman diberi watermark nama dan email pembeli — file disajikan khusus untuk
-                Anda.
+                Berkas digital diberi nama dengan kode lisensi dan nama pembeli, serta hanya dapat
+                diunduh dari akun Anda.
               </li>
               <li className="flex gap-2.5">
                 <Check className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />

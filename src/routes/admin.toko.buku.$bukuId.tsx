@@ -15,6 +15,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { getMasterVersi } from "@/functions/api/store-admin";
 
 import { AdminShell } from "@/components/admin-shell";
 import { StatusBadge } from "@/components/status-badge";
@@ -124,6 +125,7 @@ function BookFormPage() {
     uploadBookCovers,
     saveCoverGallery,
   } = useAppStore();
+  void 0
 
   const explicitProject = proyekId
     ? state.projects.find((p) => p.id.toLowerCase() === proyekId.toLowerCase())
@@ -179,6 +181,9 @@ function BookFormPage() {
   const fileInput = useRef<HTMLInputElement>(null);
   const [uploadTarget, setUploadTarget] = useState("");
   const [uploadingMaster, setUploadingMaster] = useState<string | null>(null);
+  const [masterVersi, setMasterVersi] = useState<
+    { format: string; versiNo: number; fileName: string; uploadedAt: string }[]
+  >([]);
   const coverInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -187,6 +192,11 @@ function BookFormPage() {
     setCoverGallery(gallery);
     if (existingBook.cover) setCoverUrl(existingBook.cover);
   }, [existingBook?.slug]);
+
+  useEffect(() => {
+    if (bukuId === "baru") return;
+    void getMasterVersi().then((rows) => setMasterVersi(rows));
+  }, [bukuId]);
 
   useEffect(() => {
     if (existingBook) {
@@ -377,25 +387,32 @@ function BookFormPage() {
 
     const payload = buildBookPayload();
 
-    if (isReadyToPublishProject && sourceProject) {
-      const res = await publishProjectToStore(sourceProject.id, payload);
-      if (!res.ok) {
-        toast.error("Belum bisa menerbitkan", { description: res.message });
+    try {
+      if (isReadyToPublishProject && sourceProject) {
+        const res = await publishProjectToStore(sourceProject.id, payload);
+        if (!res.ok) {
+          toast.error("Belum bisa menerbitkan", { description: res.message });
+          return;
+        }
+        toast.success("Buku resmi terbit!", { description: res.message });
+        navigate({ to: "/admin/toko" });
         return;
       }
-      toast.success("Buku resmi terbit!", { description: res.message });
-      navigate({ to: "/admin/toko" });
-      return;
-    }
 
-    if (payload.status === "terbit" && payload.formats.every((f) => !f.active)) {
-      toast.error("Status Terbit membutuhkan minimal 1 format aktif.");
-      return;
-    }
+      if (payload.status === "terbit" && payload.formats.every((f) => !f.active)) {
+        toast.error("Status Terbit membutuhkan minimal 1 format aktif.");
+        return;
+      }
 
-    const saved = await saveBook(payload, isNew);
-    if (!saved.ok) {
-      toast.error("Gagal menyimpan buku", { description: saved.message });
+      const saved = await saveBook(payload, isNew);
+      if (!saved.ok) {
+        toast.error("Gagal menyimpan buku", { description: saved.message });
+        return;
+      }
+    } catch (error) {
+      toast.error("Gagal menyimpan buku", {
+        description: error instanceof Error ? error.message : "Terjadi kesalahan pada server.",
+      });
       return;
     }
     toast.success(
@@ -700,6 +717,16 @@ function BookFormPage() {
                                 aria-hidden="true"
                               />
                               <span className="truncate">{format.masterFile}</span>
+                              {(() => {
+                                const v = [...masterVersi]
+                                  .filter((m) => m.format === format.name)
+                                  .sort((a, b) => b.versiNo - a.versiNo)[0];
+                                return v ? (
+                                  <span className="shrink-0 rounded bg-info-soft px-1 text-[10px] font-semibold text-info-foreground">
+                                    v{v.versiNo}
+                                  </span>
+                                ) : null;
+                              })()}
                             </span>
                           ) : (
                             <span className="text-xs text-danger">
@@ -1017,6 +1044,7 @@ function BookFormPage() {
                 return;
               }
               updateFormat(fmtName, { masterFile: result.key });
+              void getMasterVersi().then((rows) => setMasterVersi(rows));
               toast.success(`File master ${fmtName} terunggah ke R2`, {
                 description: file.name,
               });

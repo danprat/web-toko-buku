@@ -17,7 +17,7 @@ import {
   createOrderRefund as _createOrderRefund,
   createOrderShipment as _createOrderShipment,
   createReplacementShipment as _createReplacementShipment,
-  downloadLicenseFile as _downloadLicenseFile,
+  requestLicenseDownload as _requestLicenseDownload,
   extendOrderDeadline as _extendOrderDeadline,
   markOrderCompleted as _markOrderCompleted,
   requestQuotaReset as _requestQuotaReset,
@@ -82,7 +82,7 @@ const cancelOrder = withData(_cancelOrder);
 const submitOrderPaymentProof = withData(_submitOrderPaymentProof);
 const confirmOrderReceived = withData(_confirmOrderReceived);
 const submitOrderComplaint = withData(_submitOrderComplaint);
-const downloadLicenseFile = withData(_downloadLicenseFile);
+const requestLicenseDownload = withData(_requestLicenseDownload);
 const requestQuotaReset = withData(_requestQuotaReset);
 const toggleOrderItemPrinted = withData(_toggleOrderItemPrinted);
 const advanceOrderStatus = withData(_advanceOrderStatus);
@@ -528,22 +528,12 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
 
   const downloadLicenseAction = useCallback(
     async (licenseId: string): Promise<{ ok: boolean; message?: string; quotaLeft: number }> => {
-      const result = await downloadLicenseFile({ licenseId });
-      if (!result.ok) {
+      const result = await requestLicenseDownload({ licenseId });
+      if (!result.ok || !result.url) {
         return { ok: false, message: result.message ?? "Gagal mengunduh.", quotaLeft: 0 };
       }
-      if (result.dataBase64) {
-        const bytes = Uint8Array.from(atob(result.dataBase64), (c) => c.charCodeAt(0));
-        const blob = new Blob([bytes.buffer as ArrayBuffer], { type: result.contentType ?? "application/octet-stream" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = result.fileName ?? `${licenseId}`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-      }
+      // Navigasi ke tautan token: file di-streaming Worker dari R2 (tanpa base64/Blob).
+      window.location.assign(result.url);
       await invalidate();
       return { ok: true, quotaLeft: result.quotaLeft ?? 0 };
     },

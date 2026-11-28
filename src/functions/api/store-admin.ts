@@ -2,13 +2,14 @@
 // CRUD paket/add-on/rekening, dan update settings skalar.
 
 import { createServerFn } from "@tanstack/react-start";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { canActivateFormat, slugify } from "@/lib/domain/state-machine";
 import type { BankAccount, PublishingAddOn, PublishingPackage } from "@/lib/publishing-data";
 import { getDb, getR2, type Db } from "../../server/db";
 import { requireAdmin } from "../../server/auth";
 import { getSettings, SETTINGS_DEFAULTS, updateSettings } from "../../server/settings";
+import { labelWaktu } from "../../server/views";
 import { audit, notifyUser } from "../../server/api/helpers";
 import {
   addon as addonTable,
@@ -16,6 +17,8 @@ import {
   bukuToko,
   formatBuku,
   isbnPengajuan as isbnTable,
+  lisensiDigital,
+  masterVersi,
   paket as paketTable,
   pesanan as pesananTable,
   pesananItem as pesananItemTable,
@@ -106,7 +109,6 @@ async function persistBook(db: Db, input: BookInput, adminId: string, now: numbe
   if (existing) {
     await db.update(bukuToko).set(bukuValues).where(eq(bukuToko.id, existing.id));
     bukuId = existing.id;
-    await db.delete(formatBuku).where(eq(formatBuku.bukuTokoId, existing.id));
   } else {
     const [created] = await db
       .insert(bukuToko)
@@ -116,8 +118,11 @@ async function persistBook(db: Db, input: BookInput, adminId: string, now: numbe
     bukuId = created.id;
   }
 
-  await db.insert(formatBuku).values(
-    input.formats.map((f) => ({
+  // Upsert per format — JANGAN hapus format yang sudah direferensikan
+  // pesanan_item / lisensi_digital (FK + riwayat harga snapshot harus utuh).
+  const existingFormats = await db.select().from(formatBuku).where(eq(formatBuku.bukuTokoId, bukuId));
+  for (const f of input.formats) {
+    const values = {
       bukuTokoId: bukuId,
       format: f.name,
       harga: f.price,
@@ -126,10 +131,47 @@ async function persistBook(db: Db, input: BookInput, adminId: string, now: numbe
       ...(f.isbn ? { isbn: f.isbn } : {}),
       ...(f.masterFile ? { fileMasterPath: f.masterFile } : {}),
       aktif: f.active,
-      createdAt: now,
       updatedAt: now,
-    })),
-  );
+    };
+    const existingFmt = existingFormats.find((e) => e.format === f.name);
+    if (existingFmt) {
+      await db.update(formatBuku).set(values).where(eq(formatBuku.id, existingFmt.id));
+    } else {
+      await db.insert(formatBuku).values({ ...values, createdAt: now });
+    }
+  }
+
+  // Hapus format yang tak lagi ada di input HANYA jika belum direferensikan;
+  // yang direferensikan cukup dinonaktifkan agar riwayat pesanan tetap sah.
+  const inputNames = new Set(input.formats.map((f) => f.name));
+  const removable = existingFormats.filter((e) => !inputNames.has(e.format));
+  if (removable.length > 0) {
+    const itemRefs = await db
+      .select({ formatBukuId: pesananItemTable.formatBukuId })
+      .from(pesananItemTable)
+      .where(inArray(pesananItemTable.formatBukuId, removable.map((r) => r.id)));
+    const licRefs = await db
+      .select({ formatBukuId: lisensiDigital.formatBukuId })
+      .from(lisensiDigital)
+      .where(inArray(lisensiDigital.formatBukuId, removable.map((r) => r.id)));
+    const blockedIds = new Set([...itemRefs.map((r) => r.formatBukuId), ...licRefs.map((r) => r.formatBukuId)]);
+    const deletable = removable.filter((r) => !blockedIds.has(r.id));
+    const blocked = removable.filter((r) => blockedIds.has(r.id));
+    if (deletable.length > 0) {
+      await db.delete(formatBuku).where(inArray(formatBuku.id, deletable.map((d) => d.id)));
+    }
+    if (blocked.length > 0) {
+      await db
+        .update(formatBuku)
+        .set({ aktif: false, updatedAt: now })
+        .where(inArray(formatBuku.id, blocked.map((b) => b.id)));
+      const names = blocked.map((b) => b.format).join(", ");
+      return {
+        ok: true,
+        message: `Buku tersimpan. Format ${names} dipakai pesanan sehingga dinonaktifkan (bukan dihapus).`,
+      };
+    }
+  }
 
   await audit(db, {
     userId: adminId,
@@ -433,19 +475,40 @@ export const uploadBookMaster = createServerFn({ method: "POST" })
     });
 
     const now = Date.now();
+    const [lastVersi] = await db
+      .select({ versiNo: masterVersi.versiNo })
+      .from(masterVersi)
+      .where(eq(masterVersi.formatBukuId, fmt.id))
+      .orderBy(desc(masterVersi.versiNo))
+      .limit(1);
+    const versiNo = (lastVersi?.versiNo ?? 0) + 1;
+
     await db
       .update(formatBuku)
       .set({ fileMasterPath: key, updatedAt: now })
       .where(eq(formatBuku.id, fmt.id));
+    await db.insert(masterVersi).values({
+      formatBukuId: fmt.id,
+      path: key,
+      versiNo,
+      ukuran: file.size,
+      uploadedBy: admin.id,
+      createdAt: now,
+      updatedAt: now,
+    });
 
     await audit(db, {
       userId: admin.id,
       aksi: "upload_master_buku",
       entitas: "format_buku",
       entitasId: `${buku.slug}/${fmtName}`,
-      payload: { key, size: file.size },
+      payload: { key, size: file.size, versi: versiNo },
     });
-    return { ok: true, message: `File master ${fmtName} terunggah ke R2.`, key };
+    return {
+      ok: true,
+      message: `File master ${fmtName} terunggah (versi ${versiNo}). Pembeli dengan lisensi aktif mendapat versi ini saat mengunduh ulang.`,
+      key,
+    };
   });
 
 // ---------- galeri sampul ----------
@@ -536,3 +599,32 @@ export const saveCoverGallery = createServerFn({ method: "POST" })
     });
     return { ok: true, message: "Galeri sampul tersimpan." };
   });
+
+// Riwayat versi master per buku (untuk tampilan editor).
+export const getMasterVersi = createServerFn({ method: "GET" }).handler(async () => {
+  await requireAdmin();
+  const db = await getDb();
+  const rows = await db
+    .select({
+      formatBukuId: masterVersi.formatBukuId,
+      format: formatBuku.format,
+      slug: bukuToko.slug,
+      versiNo: masterVersi.versiNo,
+      fileName: masterVersi.path,
+      ukuran: masterVersi.ukuran,
+      uploadedAt: masterVersi.createdAt,
+    })
+    .from(masterVersi)
+    .innerJoin(formatBuku, eq(formatBuku.id, masterVersi.formatBukuId))
+    .innerJoin(bukuToko, eq(bukuToko.id, formatBuku.bukuTokoId))
+    .orderBy(desc(masterVersi.versiNo));
+  return rows.map((r) => ({
+    formatBukuId: r.formatBukuId,
+    format: r.format,
+    slug: r.slug,
+    versiNo: r.versiNo,
+    fileName: r.fileName.split("/").pop() ?? r.fileName,
+    ukuran: r.ukuran ?? 0,
+    uploadedAt: labelWaktu(r.uploadedAt),
+  }));
+});

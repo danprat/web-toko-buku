@@ -28,13 +28,13 @@ export const Route = createFileRoute("/library")({
       {
         name: "description",
         content:
-          "Akses dan unduh ulang koleksi buku digital PDF dan EPUB ber-watermark yang telah Anda beli di Ruang Naskah.",
+          "Akses dan unduh ulang koleksi buku digital PDF dan EPUB yang telah Anda beli di Ruang Naskah — setiap berkas membawa kode lisensi dan nama pemiliknya.",
       },
       { property: "og:title", content: "Library Digital — Ruang Naskah" },
       {
         property: "og:description",
         content:
-          "Akses dan unduh ulang koleksi buku digital PDF dan EPUB ber-watermark yang telah Anda beli di Ruang Naskah.",
+          "Akses dan unduh ulang koleksi buku digital PDF dan EPUB yang telah Anda beli di Ruang Naskah — setiap berkas membawa kode lisensi dan nama pemiliknya.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -55,11 +55,11 @@ function LibraryPage() {
         <h1 className="text-2xl font-semibold sm:text-3xl">Library Digital</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
           Setiap format digital memiliki lisensi dan kuota unduh sendiri (
-          {state.settings.maxDownloadDigital}× per format). File diberi watermark{" "}
+          {state.settings.maxDownloadDigital}× per format). Berkas yang Anda unduh diberi nama{" "}
           <span className="font-medium text-foreground">
-            {state.user?.nama} · {state.user?.email}
+            judul · kode lisensi · {state.user?.nama}
           </span>{" "}
-          — khusus untuk akun Anda.
+          — sehingga jejak kepemilikan selalu terbawa.
         </p>
 
         {myLicenses.length === 0 ? (
@@ -91,6 +91,13 @@ function LibraryPage() {
                       {lic.format}
                     </Badge>
                     <span className="text-[11px] text-muted-foreground">{lic.id}</span>
+                    <Badge
+                      variant="outline"
+                      className="border-info-foreground/30 bg-info-soft font-normal text-info-foreground"
+                      title="Berkas unduhan diberi nama dengan kode lisensi dan nama Anda"
+                    >
+                      <Lock className="mr-1 size-3" aria-hidden="true" /> Kode lisensi
+                    </Badge>
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
                     Order{" "}
@@ -132,7 +139,7 @@ function LibraryPage() {
                               void downloadLicense(lic.id).then((res) => {
                                 if (res.ok) {
                                   toast.success(`Unduhan ${lic.format} dimulai`, {
-                                    description: `File ber-watermark ${state.user?.nama ?? "Anda"} · sisa kuota ${res.quotaLeft}×.`,
+                                    description: `Berkas atas nama ${state.user?.nama ?? "Anda"} · sisa kuota ${res.quotaLeft}×.`,
                                   });
                                 } else {
                                   toast.error(res.message ?? "Kuota unduh habis");
@@ -144,8 +151,8 @@ function LibraryPage() {
                           </Button>
                           <p className="flex gap-2 rounded-md bg-info-soft p-3 text-sm leading-6 text-info-foreground">
                             <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                            Setiap halaman diberi watermark {state.user?.nama} ({state.user?.email}).
-                            File tidak untuk didistribusikan ulang.
+                            Berkas ini diberi nama dengan kode lisensi dan nama Anda
+                            ({state.user?.nama}). Mohon tidak mendistribusikan ulang.
                           </p>
                           <DialogFooter>
                             <DialogClose asChild>

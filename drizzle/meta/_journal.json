@@ -15,6 +15,13 @@
       "when": 1795837107435,
       "tag": "0001_add_cover_gallery",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795840376917,
+      "tag": "0002_master_versi_log",
+      "breakpoints": true
     }
   ]
 }

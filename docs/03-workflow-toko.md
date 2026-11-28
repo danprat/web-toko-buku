@@ -102,6 +102,21 @@ Saat pembayaran order terverifikasi:
 
 > Format EPUB ber-watermark lebih menantang secara teknis — fase 1 boleh membatasi digital ke PDF + EPUB sederhana; watermark EPUB minimal di metadata + halaman sampul.
 
+### 4.1 Status implementasi watermark (per 2026-11)
+
+Yang **sudah berjalan**: unduhan e-book memakai tautan token per lisensi (`GET /unduh/<token>`), di-streaming langsung dari R2. Berkas yang diterima pembeli dinamai `<Judul-Buku>_<kode-lisensi>_<Nama-Pembeli>.<ext>` sehingga jejak kepemilikan terbawa tanpa biaya pemrosesan. Setiap unduhan menambah `download_count`, dicatat di `lisensi_unduhan` beserta versi berkas (`master_versi`), dan lisensi nonaktif/kuota habis ditolak (410).
+
+Yang **belum aktif**: stempel visual per halaman. Alasannya teknis — Cloudflare Workers **Free plan hanya memberi 10 ms CPU per request**, sedangkan memproses PDF nyata (parsing + tulis ulang seluruh halaman) butuh ratusan milidetik. UI sengaja tidak lagi mengklaim watermark visual.
+
+**Rencana aktivasi** (saat plan dinaikkan ke Paid / CPU 30 s):
+
+1. `bun add pdf-lib` (pin versi lama; `bunfig.toml` menahan rilis <24 jam).
+2. Modul `src/server/watermark/pdf.ts`: stempel teks diagonal 45°, opacity rendah, ukuran proporsional, pada setiap halaman.
+3. Di route `/unduh/<token>`: bila `PDF_WATERMARK_ENABLED` dan berkas ≤ batas ukuran → cek cache `watermarked/<kode-lisensi>-v<versi>.pdf` di R2; bila belum ada, proses lalu simpan; bila gagal/terlalu besar → sajikan berkas asli dengan header `x-watermark: unavailable` (pembeli tidak pernah kehilangan akses ke barang yang sudah dibayar).
+4. EPUB menyusul: repack zip store-only (acuan penulis zip sudah ada di `scripts/make-ebooks.mjs`) + footer per bab.
+
+Prefix R2 `watermarked/` sudah dipesan untuk cache ini dan tidak bertabrakan dengan prefix yang ada (`covers/`, `proofs/`, `drafts/`, `stage-outputs/`, `print-masters/`, `ebook-masters/`, `payout-proofs/`, `refund-proofs/`).
+
 ## 5. Kelola katalog toko (Admin)
 
 Dua sumber judul:

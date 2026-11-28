@@ -27,6 +27,8 @@ import {
   invoice as invoiceTable,
   komplain,
   lisensiDigital,
+  lisensiUnduhan,
+  masterVersi,
   pembayaran as pembayaranTable,
   pesanan as pesananTable,
   pesananItem as pesananItemTable,
@@ -425,67 +427,39 @@ export const requestQuotaReset = createServerFn({ method: "POST" })
     return { ok: true, message: "Permintaan reset kuota terkirim ke admin." };
   });
 
-export const downloadLicenseFile = createServerFn({ method: "POST" })
+// Unduhan e-book kini lewat tautan token (/unduh/<token>) yang di-streaming dari R2 —
+// tidak lagi mengirim byte lewat RPC base64 (file besar tidak menggelembungkan memori).
+export const requestLicenseDownload = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ licenseId: z.string() }).parse(input))
   .handler(async ({ data }): Promise<{
     ok: boolean;
     message?: string;
-    quotaLeft?: number;
+    url?: string;
     fileName?: string;
-    contentType?: string;
-    dataBase64?: string;
+    quotaLeft?: number;
   }> => {
     const user = await requireUser();
     const db = await getDb();
     const [lisensi] = await db
-      .select()
+      .select({
+        kode: lisensiDigital.kode,
+        token: lisensiDigital.token,
+        aktif: lisensiDigital.aktif,
+        downloadCount: lisensiDigital.downloadCount,
+        maxDownload: lisensiDigital.maxDownload,
+      })
       .from(lisensiDigital)
       .where(and(eq(lisensiDigital.kode, data.licenseId), eq(lisensiDigital.userId, user.id)))
       .limit(1);
+
     if (!lisensi) return { ok: false, message: "Lisensi tidak ditemukan." };
     if (!lisensi.aktif) return { ok: false, message: "Lisensi nonaktif (direfund)." };
     const quotaLeft = Math.max(0, lisensi.maxDownload - lisensi.downloadCount);
-    if (quotaLeft <= 0) return { ok: false, message: "Kuota unduhan habis — minta reset ke admin." };
-
-    const [fmt] = await db
-      .select()
-      .from(formatBuku)
-      .where(eq(formatBuku.id, lisensi.formatBukuId))
-      .limit(1);
-    const r2 = await getR2();
-    let object: R2ObjectBody | null = null;
-    const candidates = [fmt?.fileMasterPath, fmt?.fileMasterPath ? `ebook-masters/${fmt.fileMasterPath.split("/").pop()}` : null]
-      .filter((k): k is string => Boolean(k));
-    for (const key of candidates) {
-      const found = await r2.get(key);
-      if (found) {
-        object = found;
-        break;
-      }
-    }
-    if (!object) {
-      return { ok: false, message: "File master e-book belum tersedia. Hubungi admin." };
+    if (quotaLeft <= 0) {
+      return { ok: false, message: "Kuota unduhan habis — minta reset ke admin." };
     }
 
-    await db
-      .update(lisensiDigital)
-      .set({ downloadCount: lisensi.downloadCount + 1, updatedAt: Date.now() })
-      .where(eq(lisensiDigital.id, lisensi.id));
-
-    const buffer = await object.arrayBuffer();
-    const bytes = new Uint8Array(buffer);
-    let binary = "";
-    const chunk = 0x8000;
-    for (let i = 0; i < bytes.length; i += chunk) {
-      binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-    }
-    return {
-      ok: true,
-      quotaLeft: quotaLeft - 1,
-      fileName: object.key.split("/").pop() ?? lisensi.kode,
-      contentType: object.httpMetadata?.contentType ?? "application/octet-stream",
-      dataBase64: btoa(binary),
-    };
+    return { ok: true, url: `/unduh/${lisensi.token}`, quotaLeft };
   });
 
 // ---------- admin: POD & pengiriman ----------
