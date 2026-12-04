@@ -48,6 +48,9 @@ import {
   type PublishingPackage,
 } from "@/lib/publishing-data";
 import { useAppStore } from "@/lib/store/app-store";
+import { decodeQRISImage } from "@/lib/qris/image";
+import { parseQRIS } from "@/lib/qris/parser";
+import { validateQRIS } from "@/lib/qris/validator";
 
 export const Route = createFileRoute("/admin/pengaturan")({
   beforeLoad: ({ location }) => requireAdminUser(location.pathname),
@@ -171,6 +174,8 @@ function SettingsPage() {
   const [qrisFile, setQrisFile] = useState<File | null>(null);
   const [qrisPreviewUrl, setQrisPreviewUrl] = useState<string | null>(null);
   const [qrisFileError, setQrisFileError] = useState("");
+  const [qrisPayload, setQrisPayload] = useState("");
+  const [qrisDecoded, setQrisDecoded] = useState<{ name: string; city: string } | null>(null);
   const [qrisSubmitting, setQrisSubmitting] = useState(false);
   const [qrisBusy, setQrisBusy] = useState(false);
   const [deleteQrisConfirm, setDeleteQrisConfirm] = useState(false);
@@ -607,6 +612,10 @@ function SettingsPage() {
     setQrisNmid(qris?.nmid ?? "");
     setQrisActive(qris ? qris.active : true);
     setQrisFile(null);
+    setQrisPayload(qris?.payload ?? "");
+    setQrisDecoded(
+      qris?.merchantCity ? { name: qris.merchantName, city: qris.merchantCity } : null,
+    );
     setQrisFileError("");
     setQrisModalOpen(true);
   };
@@ -624,6 +633,23 @@ function SettingsPage() {
       return;
     }
     setQrisFile(picked);
+    setQrisPayload("");
+    setQrisDecoded(null);
+    void decodeQRISImage(picked)
+      .then((payload) => {
+        const validation = validateQRIS(payload);
+        if (!validation.valid) throw new Error(validation.errors[0]);
+        const parsed = parseQRIS(payload);
+        if (parsed.method !== "static") throw new Error("QRIS harus berupa QRIS statis.");
+        if (parsed.currency !== "360") throw new Error("QRIS harus menggunakan Rupiah.");
+        setQrisPayload(payload);
+        setQrisDecoded({ name: parsed.merchantName, city: parsed.merchantCity });
+      })
+      .catch((error: unknown) => {
+        setQrisPayload("");
+        setQrisDecoded(null);
+        setQrisFileError(error instanceof Error ? error.message : "QRIS tidak dapat dibaca.");
+      });
   };
 
   const handleToggleQris = async (checked: boolean) => {
@@ -677,6 +703,7 @@ function SettingsPage() {
         merchantName: trimmedMerchant,
         nmid: qrisNmid.trim(),
         active: qrisActive,
+        payload: qrisPayload,
       });
       if (!res.ok) {
         toast.error(res.message);
@@ -1700,6 +1727,11 @@ function SettingsPage() {
                   {qrisFileError}
                 </p>
               )}
+              {qrisDecoded && !qrisFileError && (
+                <p className="mt-1.5 text-xs text-success">
+                  QRIS terbaca: {qrisDecoded.name} · {qrisDecoded.city}
+                </p>
+              )}
             </div>
             <div>
               <Label htmlFor="qris-merchant">Nama merchant QRIS *</Label>
@@ -1739,7 +1771,10 @@ function SettingsPage() {
               <Button
                 type="submit"
                 disabled={
-                  qrisSubmitting || qrisMerchant.trim().length < 2 || (!qris?.imageUrl && !qrisFile)
+                  qrisSubmitting ||
+                  qrisMerchant.trim().length < 2 ||
+                  (!qris?.imageUrl && !qrisFile) ||
+                  Boolean(qrisFile && !qrisPayload)
                 }
               >
                 {qrisSubmitting

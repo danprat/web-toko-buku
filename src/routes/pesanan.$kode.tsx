@@ -234,7 +234,7 @@ function OrderDetailPage() {
                   Batalkan pesanan
                 </Button>
               </div>
-              <MetodePembayaran className="mt-3" />
+              <MetodePembayaran className="mt-3" amount={order.total} />
             </div>
 
             <UploadBukti

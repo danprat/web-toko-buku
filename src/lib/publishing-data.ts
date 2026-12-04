@@ -288,6 +288,9 @@ export type QrisConfig = {
   imageUrl: string;
   merchantName: string;
   nmid?: string | undefined;
+  /** Raw static QRIS payload decoded from the uploaded image. */
+  payload?: string | undefined;
+  merchantCity?: string | undefined;
   active: boolean;
 };
 

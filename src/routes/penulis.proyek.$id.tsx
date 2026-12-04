@@ -284,7 +284,7 @@ function ProjectDetailPage() {
                 </span>
                 . Produksi dimulai setelah verifikasi.
               </p>
-              <MetodePembayaran className="mt-4" />
+              <MetodePembayaran className="mt-4" amount={project.invoice.amount} />
             </div>
 
             <UploadBukti

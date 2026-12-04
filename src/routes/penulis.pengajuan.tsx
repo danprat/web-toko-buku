@@ -618,7 +618,9 @@ function NewSubmissionPage() {
                   </span>
                   .
                 </p>
-                {createdProject.status === "draft" && <MetodePembayaran className="mt-4" />}
+                {createdProject.status === "draft" && (
+                  <MetodePembayaran className="mt-4" amount={createdProject.invoice?.amount} />
+                )}
               </div>
 
               {createdProject.status === "draft" ? (

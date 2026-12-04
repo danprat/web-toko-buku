@@ -779,7 +779,7 @@ function CheckoutPage() {
                     <>
                       <div className="border border-border bg-background p-4 sm:p-5">
                         <h2 className="font-semibold">Metode pembayaran</h2>
-                        <MetodePembayaran className="mt-3" />
+                        <MetodePembayaran className="mt-3" amount={createdOrder.total} />
                         <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border pt-4 text-sm">
                           <span className="inline-flex items-center gap-2">
                             <Timer className="size-4 text-warning" aria-hidden="true" />

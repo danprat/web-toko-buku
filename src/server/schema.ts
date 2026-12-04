@@ -485,6 +485,9 @@ export const invoice = sqliteTable(
     // tahap tujuan & deskripsi perubahan (khusus tipe jasa_scope).
     targetStage: text("target_stage"),
     deskripsi: text("deskripsi"),
+    qrisPayload: text("qris_payload"),
+    qrisAmount: integer("qris_amount"),
+    qrisGeneratedAt: integer("qris_generated_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

@@ -442,6 +442,7 @@ type AppStoreContextValue = {
   deleteBankAccount: (id: string) => Promise<{ ok: boolean; message: string }>;
   saveQrisSetting: (input: {
     file?: File | null;
+    payload?: string;
     merchantName: string;
     nmid?: string;
     active: boolean;
@@ -1337,9 +1338,16 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const saveQrisSettingAction = useCallback(
-    async (input: { file?: File | null; merchantName: string; nmid?: string; active: boolean }) => {
+    async (input: {
+      file?: File | null;
+      payload?: string;
+      merchantName: string;
+      nmid?: string;
+      active: boolean;
+    }) => {
       const fd = new FormData();
       if (input.file) fd.set("file", input.file);
+      if (input.payload) fd.set("payload", input.payload);
       fd.set("merchantName", input.merchantName);
       fd.set("nmid", input.nmid ?? "");
       fd.set("active", String(input.active));

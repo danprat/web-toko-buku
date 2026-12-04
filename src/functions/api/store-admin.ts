@@ -20,6 +20,8 @@ import {
   updateSettings,
 } from "../../server/settings";
 import { labelWaktu, namaFile } from "../../server/views";
+import { parseQRIS } from "@/lib/qris/parser";
+import { validateQRIS } from "@/lib/qris/validator";
 import { audit, notifyUser } from "../../server/api/helpers";
 import {
   addon as addonTable,
@@ -1335,10 +1337,31 @@ export const saveQrisSetting = createServerFn({ method: "POST" })
       }
     }
 
+    let payload = settings.qris?.payload;
+    let merchantCity = settings.qris?.merchantCity;
+    if (uploadedNewImage) {
+      // Decoding image is performed in the admin browser; the payload is sent along
+      // with the upload and validated again here before activation.
+      const submittedPayload = String(fd.get("payload") ?? "").trim();
+      if (!submittedPayload)
+        return { ok: false, message: "QRIS tidak berhasil dibaca dari gambar." };
+      const validation = validateQRIS(submittedPayload);
+      if (!validation.valid)
+        return { ok: false, message: `QRIS tidak valid: ${validation.errors[0]}` };
+      const parsed = parseQRIS(submittedPayload);
+      if (parsed.method !== "static")
+        return { ok: false, message: "Upload QRIS statis, bukan QRIS dinamis." };
+      if (parsed.currency !== "360")
+        return { ok: false, message: "QRIS harus menggunakan mata uang Rupiah (360)." };
+      payload = submittedPayload;
+      merchantCity = parsed.merchantCity;
+    }
     const nextQris: QrisConfig = {
       imageUrl,
       merchantName,
       ...(nmid ? { nmid } : {}),
+      ...(payload ? { payload } : {}),
+      ...(merchantCity ? { merchantCity } : {}),
       active,
     };
     await updateSettings(db, { qris: nextQris });
